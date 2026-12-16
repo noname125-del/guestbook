@@ -7,19 +7,19 @@ grant usage on schema doran_private to service_role;
 create table if not exists doran_private.jerseys (
   id uuid primary key,
   name text not null check (char_length(name) between 1 and 24),
-  prompt text not null default '' check (char_length(prompt) <= 400),
+  prompt text not null default '' check (char_length(prompt) <= 8000),
   salt text not null,
   pass_hash text not null
 );
 alter table doran_private.jerseys add column if not exists prompt text not null default '';
 alter table doran_private.jerseys drop constraint if exists jerseys_prompt_check;
-alter table doran_private.jerseys add constraint jerseys_prompt_check check (char_length(prompt) <= 400);
+alter table doran_private.jerseys add constraint jerseys_prompt_check check (char_length(prompt) <= 8000);
 create table if not exists doran_private.notes (
   jersey uuid not null references doran_private.jerseys(id) on delete cascade,
   slot integer not null check (slot between 1 and 2147483640),
   signature text not null check (char_length(signature) between 1 and 12),
   question text not null default '' check (char_length(question) <= 60),
-  body text not null check (char_length(body) between 1 and 100),
+  body text not null check (char_length(body) between 1 and 1000),
   submission_id uuid not null,
   hidden boolean not null default false,
   created_at timestamptz not null default now(),
@@ -27,6 +27,8 @@ create table if not exists doran_private.notes (
   unique (jersey, submission_id)
 );
 alter table doran_private.notes add column if not exists question text not null default '';
+alter table doran_private.notes drop constraint if exists notes_body_check;
+alter table doran_private.notes add constraint notes_body_check check (char_length(body) between 1 and 1000);
 create table if not exists doran_private.rate_log (
   fingerprint text not null,
   created_at timestamptz not null default now()
@@ -98,7 +100,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       select jsonb_agg(jsonb_build_object(
         'slot', slot, 'hidden', hidden,
         'signature', case when not hidden then signature end,
-        'question', case when can_read and not hidden then question end,
+        'question', case when not hidden then question end,
         'body', case when can_read and not hidden then body end
       ) order by slot)
       from doran_private.notes where jersey = room_id and slot between (page-1)*12+1 and page*12

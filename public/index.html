@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="robots" content="noindex">
-  <title>2026 롤링페이퍼</title>
-  <link rel="stylesheet" href="/style.css?v=4">
-  <script src="/app.js?v=4" type="module"></script>
+  <title>2026 연말고사</title>
+  <link rel="stylesheet" href="/style.css?v=6">
+  <script src="/app.js?v=6" type="module"></script>
 </head>
 <body>
   <header class="top" id="top" hidden>
@@ -25,13 +25,16 @@
   </header>
 
   <main id="main">
-    <h1 class="visually-hidden">2026 롤링페이퍼</h1>
+    <h1 class="visually-hidden">2026 연말고사</h1>
 
-    <section class="stage" aria-label="재킷 등판">
+    <section class="stage" aria-label="연말고사 재킷">
       <div class="stage-top-row" id="stage-top-row">
         <span class="season-pill" id="season-pill">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.1 5.9L20 10l-5.9 2.1L12 18l-2.1-5.9L4 10l5.9-2.1L12 2z"/></svg>
-          2026 연말
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 2L6.5 10h3.2L5 16h4.2L4 21h16l-5.2-5H19l-4.7-6h3.2L12 2z" fill="#1f513b"/>
+            <circle cx="12" cy="2" r="1.7" fill="#c94a4a"/>
+          </svg>
+          2026 연말고사
         </span>
         <nav class="pager" id="pager" aria-label="재킷 페이지" hidden>
           <button type="button" id="previous" aria-label="이전 재킷" disabled>‹</button>
@@ -40,72 +43,104 @@
         </nav>
       </div>
 
-      <div class="question-strip" id="question-strip" hidden>
-        <div class="question-chips" id="board-questions"></div>
-      </div>
-
       <figure class="jacket" id="jacket-figure">
-        <span class="ornament orn-1" aria-hidden="true">✦</span>
-        <span class="ornament orn-2" aria-hidden="true">❄</span>
-        <span class="ornament orn-3" aria-hidden="true">✧</span>
+        <div class="snow-layer" aria-hidden="true"></div>
+        <span class="ornament orn-1" aria-hidden="true">❄</span>
+        <span class="ornament orn-2" aria-hidden="true">✦</span>
+        <span class="ornament orn-3" aria-hidden="true">❄</span>
         <span class="ornament orn-4" aria-hidden="true">✦</span>
+        <span class="holly-dot holly-1" aria-hidden="true"></span>
+        <span class="holly-dot holly-2" aria-hidden="true"></span>
         <img src="/assets/jacket-illustration.webp" width="1448" height="1086" alt="재킷" fetchpriority="high">
         <span id="name-patch" aria-hidden="true">2026</span>
+        <span id="number-patch" aria-hidden="true" hidden></span>
         <div id="slots" aria-label="등판 사인 자리"></div>
       </figure>
-
-      <div class="roster-bar" id="roster-bar" aria-label="모은 선수 사인" hidden></div>
     </section>
 
-    <!-- 랜딩 (초기 화면) -->
     <section id="start" class="landing-panel">
-      <button class="primary cta-pill" type="button" id="create-open">내 재킷 만들기</button>
+      <button class="primary cta-pill" type="button" id="create-open">연말고사 출제하기</button>
     </section>
 
-    <!-- 보드 하단 액션 -->
-    <section id="board" class="board-actions" aria-label="재킷 메뉴" hidden>
+    <section id="board" class="board-actions" aria-label="시험 메뉴" hidden>
       <p id="load-status" role="status"></p>
       <div class="action-row">
-        <button class="primary cta-pill" type="button" id="write" disabled>사인 남기기</button>
-        <button class="secondary cta-pill-sub" type="button" id="unlock" disabled>편지 열기</button>
+        <button class="primary cta-pill" type="button" id="write" disabled>시험 보러가기</button>
+        <button class="secondary cta-pill-sub" type="button" id="unlock" disabled>출제자 답안지</button>
       </div>
     </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <!-- 새 재킷 만들기 시트 -->
+  <!-- 연말고사 출제하기 시트 -->
   <dialog id="create-dialog" aria-labelledby="create-title">
     <header class="sheet-header">
-      <h2 id="create-title" tabindex="-1">내 재킷 만들기</h2>
+      <h2 id="create-title" tabindex="-1">연말고사 출제하기</h2>
       <button type="button" class="text-action" id="create-close">닫기</button>
     </header>
     <form id="create-form">
-      <label for="jersey-name">등판 이름</label>
-      <input id="jersey-name" required maxlength="24" placeholder="닉네임이나 이름">
-
-      <label for="jersey-prompt-input">질문 추가 <span class="opt-label">(선택 · 최대 5개)</span></label>
-      <div class="prompt-add-row">
-        <input id="jersey-prompt-input" maxlength="60" placeholder="직접 입력하기">
-        <button type="button" class="chip-btn" id="add-prompt-btn">추가</button>
-      </div>
-      <div class="selected-prompts" id="selected-prompts" hidden></div>
-      <div class="prompt-presets" id="prompt-presets">
-        <button type="button" class="preset-chip">내 첫인상 vs 현인상</button>
-        <button type="button" class="preset-chip">올 한 해 나에게 고마웠던 순간</button>
-        <button type="button" class="preset-chip">내년에 같이 직관·덕질하며 하고 싶은 것</button>
-        <button type="button" class="preset-chip">나와 잘 어울릴 것 같은 선수와 이유</button>
-        <button type="button" class="preset-chip">새 시즌을 앞둔 나에게 한마디</button>
+      <div class="name-num-row">
+        <div class="name-col">
+          <label for="jersey-name">출제자 이름</label>
+          <input id="jersey-name" required maxlength="24" placeholder="내 닉네임이나 이름">
+        </div>
+        <div class="num-col">
+          <label for="jersey-number">등번호 <span class="opt-label">(선택)</span></label>
+          <input id="jersey-number" maxlength="2" inputmode="numeric" pattern="[0-9]*" placeholder="26">
+        </div>
       </div>
 
-      <label for="create-password">비밀번호</label>
+      <div class="quiz-editor-head">
+        <span class="quiz-editor-label">문제 10개 <span class="opt-label" id="quiz-ready-count">(0/10 완성)</span></span>
+        <button type="button" class="chip-btn" id="autofill-quiz">추천 문제로 채우기</button>
+      </div>
+
+      <div class="quiz-tabs" id="quiz-tabs" role="tablist" aria-label="문제 번호"></div>
+
+      <div class="quiz-card" id="quiz-card">
+        <div class="quiz-card-top">
+          <span class="quiz-num-badge" id="quiz-num-badge">Q1</span>
+          <button type="button" class="text-action small-link" id="toggle-presets">추천 질문 보기</button>
+        </div>
+
+        <div class="preset-drawer" id="preset-drawer" hidden></div>
+
+        <input id="q-text" maxlength="60" placeholder="질문을 직접 입력하거나 위에서 추천 질문을 골라주세요">
+
+        <div class="options-editor" id="options-editor">
+          <div class="opt-row">
+            <input type="radio" name="correct-opt" value="0" id="correct-0" checked aria-label="1번 정답">
+            <input type="text" class="opt-input" id="q-opt-0" maxlength="28" placeholder="보기 1 (필수)">
+          </div>
+          <div class="opt-row">
+            <input type="radio" name="correct-opt" value="1" id="correct-1" aria-label="2번 정답">
+            <input type="text" class="opt-input" id="q-opt-1" maxlength="28" placeholder="보기 2 (필수)">
+          </div>
+          <div class="opt-row">
+            <input type="radio" name="correct-opt" value="2" id="correct-2" aria-label="3번 정답">
+            <input type="text" class="opt-input" id="q-opt-2" maxlength="28" placeholder="보기 3 (선택)">
+          </div>
+          <div class="opt-row">
+            <input type="radio" name="correct-opt" value="3" id="correct-3" aria-label="4번 정답">
+            <input type="text" class="opt-input" id="q-opt-3" maxlength="28" placeholder="보기 4 (선택)">
+          </div>
+        </div>
+
+        <div class="quiz-nav-row">
+          <button type="button" class="chip-btn" id="q-prev">이전 문제</button>
+          <button type="button" class="chip-btn primary-chip" id="q-next">다음 문제</button>
+        </div>
+      </div>
+
+      <label for="create-password">관리 비밀번호</label>
       <input id="create-password" type="password" autocomplete="new-password" maxlength="72" required placeholder="4글자">
       <p class="error" id="create-error" role="alert" hidden></p>
-      <button type="submit" id="create-submit" class="primary cta-pill">재킷 만들기</button>
+      <button type="submit" id="create-submit" class="primary cta-pill">시험지 만들기</button>
     </form>
   </dialog>
 
-  <!-- 사인 남기기 / 편지 열기 시트 -->
+  <!-- 시험 응시 / 결과 / 출제자 답안지 시트 -->
   <dialog id="message-dialog" aria-labelledby="dialog-title">
     <header class="sheet-header">
       <button type="button" class="text-action" id="sheet-back" hidden>이전</button>
@@ -113,48 +148,76 @@
       <button type="button" class="text-action" id="close">닫기</button>
     </header>
 
-    <section id="signature-options" aria-label="선수 사인 선택" hidden></section>
+    <!-- 1단계: 사인 + 닉네임 -->
+    <section id="take-setup" hidden>
+      <label for="taker-nickname">내 이름(닉네임)</label>
+      <input id="taker-nickname" maxlength="16" placeholder="성적표에 표시될 이름">
+      <span class="setup-sub-label">재킷에 달 사인 고르기</span>
+      <div id="signature-options" aria-label="사인 선택"></div>
+      <p id="setup-error" class="error" role="alert" hidden></p>
+      <button type="button" class="primary cta-pill" id="start-quiz-btn">시험 시작하기</button>
+    </section>
 
-    <form id="message-form" hidden>
-      <div id="selected-signature" class="selected-signature"></div>
-      <div id="composer-question-wrap" class="composer-question-wrap" hidden>
-        <div class="composer-q-list" id="composer-q-list"></div>
+    <!-- 2단계: 10문제 풀기 -->
+    <form id="quiz-runner" hidden>
+      <div class="runner-progress">
+        <span class="runner-step" id="runner-step">1 / 10</span>
+        <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
       </div>
-      <label for="message">편지</label>
-      <textarea id="message" rows="5" maxlength="100" required placeholder="올 한 해 수고했어!"></textarea>
-      <div class="form-details">
-        <output id="length" for="message">0 / 100</output>
+      <div class="runner-question" id="runner-question"></div>
+      <div class="runner-options" id="runner-options"></div>
+      <div id="runner-note-wrap" hidden>
+        <label for="taker-note">출제자에게 한마디 <span class="opt-label">(선택)</span></label>
+        <input id="taker-note" maxlength="120" placeholder="문제 너무 어렵다!">
       </div>
       <p id="form-error" class="error" role="alert" hidden></p>
-      <button type="submit" id="submit" class="primary cta-pill">남기기</button>
+      <div class="runner-nav">
+        <button type="button" class="chip-btn" id="runner-prev" hidden>이전</button>
+        <button type="button" class="chip-btn primary-chip" id="runner-next" hidden>다음</button>
+        <button type="submit" class="primary cta-pill" id="submit" hidden>제출하고 채점하기</button>
+      </div>
     </form>
 
+    <!-- 3단계: 즉시 채점 성적표 -->
+    <section id="quiz-result" hidden>
+      <div class="result-hero">
+        <span class="result-badge">채점 완료</span>
+        <strong class="result-score" id="result-score">0점</strong>
+        <p class="result-sub" id="result-sub"></p>
+      </div>
+      <div class="result-ox-grid" id="result-ox-grid"></div>
+      <button type="button" class="primary cta-pill" id="result-done">재킷에서 확인하기</button>
+    </section>
+
+    <!-- 출제자 잠금 해제 -->
     <form id="unlock-form" hidden>
-      <label for="owner-password">비밀번호</label>
+      <label for="owner-password">관리 비밀번호</label>
       <input id="owner-password" type="password" autocomplete="current-password" required maxlength="72" placeholder="4글자">
       <p id="unlock-error" class="error" role="alert" hidden></p>
-      <button type="submit" class="primary cta-pill">편지 열기</button>
+      <button type="submit" class="primary cta-pill">답안지 열기</button>
     </form>
 
+    <!-- 출제자 답안지 목록 -->
     <section id="inbox" hidden>
       <div class="inbox-top-bar">
         <div class="inbox-summary" id="inbox-stats"></div>
-        <button type="button" class="recap-btn" id="save-recap">결산 카드 저장</button>
+        <button type="button" class="recap-btn" id="save-recap">성적표 저장</button>
       </div>
-      <div class="filter-pills" id="inbox-filters" role="tablist" aria-label="선수별 편지 필터"></div>
       <div class="inbox-list" id="inbox-list"></div>
     </section>
 
+    <!-- 개별 응시자 상세 답안 -->
     <section id="read-view" class="read-view" hidden>
       <div class="letter-card">
-        <span class="letter-stamp" aria-hidden="true">2026 ✦</span>
+        <span class="letter-stamp" aria-hidden="true">❄ 2026</span>
         <div class="letter-card-head" id="letter-head"></div>
-        <p id="read-message" class="read-message"></p>
+        <p class="taker-note-box" id="taker-note-box" hidden></p>
+        <div class="answer-review-list" id="answer-review-list"></div>
       </div>
-      <div class="letter-nav">
-        <button type="button" class="secondary" id="letter-prev">◀ 이전</button>
-        <span id="letter-pos" class="letter-pos"></span>
-        <button type="button" class="secondary" id="letter-next">다음 ▶</button>
+      <div class="read-nav">
+        <button type="button" class="nav-pill" id="prev-letter">◀ 이전</button>
+        <span id="read-pos" class="read-pos"></span>
+        <button type="button" class="nav-pill" id="next-letter">다음 ▶</button>
       </div>
     </section>
   </dialog>

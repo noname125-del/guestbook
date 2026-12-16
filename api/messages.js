@@ -64,14 +64,28 @@ export default async function handler(request, response) {
       const pageValue = query.get('page');
       const page = pageValue === null ? null : Number(pageValue);
       if (page !== null && (!Number.isInteger(page) || page < 1 || page > MAX_SLOT / 12)) {
-        return send(400, { error: '유효하지 않은 유니폼 번호예요.' });
+        return send(400, { error: '유효하지 않은 페이지 번호예요.' });
       }
       const ownerToken = request.headers['x-jersey-owner'];
+      const isOwner = canRead(jersey, ownerToken);
       const board = await database('doran_jersey_board', {
         room_id: jersey, requested_page: page,
-        can_read: canRead(jersey, ownerToken)
+        can_read: isOwner
       });
-      return board ? send(200, board) : missing();
+      if (!board) return missing();
+      if (!isOwner && board.prompt) {
+        try {
+          const parsed = JSON.parse(board.prompt);
+          if (parsed && Array.isArray(parsed.questions)) {
+            parsed.questions = parsed.questions.map((item) => ({
+              q: item.q,
+              options: item.options
+            }));
+            board.prompt = JSON.stringify(parsed);
+          }
+        } catch { /* keep as-is */ }
+      }
+      return send(200, board);
     }
 
     if (request.method !== 'POST') {
@@ -99,14 +113,28 @@ export default async function handler(request, response) {
 
     if (payload?.operation === 'create') {
       const name = clean(payload.name);
-      const rawPrompts = Array.isArray(payload.prompts) ? payload.prompts : [];
-      const prompts = rawPrompts
-        .map((q) => clean(q))
-        .filter((q) => q.length > 0 && q.length <= 60 && !q.includes('\0'))
-        .slice(0, 5);
-      const promptJson = prompts.length ? JSON.stringify(prompts) : '';
-      if (!validText(name, 24)) return send(400, { error: '등판 이름을 1~24자로 적어 주세요.' });
-      if (promptJson.length > 400) return send(400, { error: '질문 목록이 너무 길어요. 조금 줄여 주세요.' });
+      const numberRaw = clean(payload.number);
+      const number = /^\d{1,2}$/.test(numberRaw) ? numberRaw : '';
+      const rawQuestions = Array.isArray(payload.questions) ? payload.questions : [];
+      if (rawQuestions.length !== 10) {
+        return send(400, { error: '연말고사 문제를 10개 모두 입력해 주세요.' });
+      }
+      const questions = [];
+      for (let i = 0; i < rawQuestions.length; i += 1) {
+        const item = rawQuestions[i] || {};
+        const q = clean(item.q);
+        const options = Array.isArray(item.options)
+          ? item.options.map((o) => clean(o)).filter((o) => o.length > 0 && o.length <= 28 && !o.includes('\0')).slice(0, 4)
+          : [];
+        const a = Number(item.a);
+        if (!validText(q, 60) || options.length < 2 || !Number.isInteger(a) || a < 0 || a >= options.length) {
+          return send(400, { error: `${i + 1}번 문제의 질문, 보기(2~4개), 정답을 확인해 주세요.` });
+        }
+        questions.push({ q, options, a });
+      }
+      const promptJson = JSON.stringify({ number, questions });
+      if (!validText(name, 24)) return send(400, { error: '이름을 1~24자로 적어 주세요.' });
+      if (promptJson.length > 8000) return send(400, { error: '문제 내용이 너무 길어요. 조금 줄여 주세요.' });
       if (!isFourCharacterPassword(payload.password)) return send(400, { error: '비밀번호를 4글자로 입력해 주세요.' });
       const id = randomUUID();
       const salt = randomBytes(16).toString('hex');
@@ -131,27 +159,52 @@ export default async function handler(request, response) {
       const expires = Math.floor(Date.now() / 1000) + 3600;
       return send(200, { token: expires + '.' + sessionMac(jersey, expires).toString('hex') });
     }
-    const body = clean(payload?.body);
-    const question = clean(payload?.question).slice(0, 60);
+    const nickname = clean(payload?.nickname).replace(/\|/g, '');
+    const note = clean(payload?.note).slice(0, 120);
+    const answers = Array.isArray(payload?.answers) ? payload.answers : [];
     const signature = clean(payload?.signature);
     const slot = payload?.slot;
     const key = payload?.key;
-    if (payload?.operation !== 'write' || !validText(body, 100)) {
-      return send(400, { error: '한마디를 1~100자로 적어 주세요.' });
+    if (payload?.operation !== 'write' || !validText(nickname, 16)) {
+      return send(400, { error: '이름(닉네임)을 1~16자로 적어 주세요.' });
     }
-    if (question.includes('\0')) return send(400, { error: '질문을 다시 확인해 주세요.' });
-    if (!Object.hasOwn(players, signature)) return send(400, { error: '선수 사인을 골라 주세요.' });
+    if (answers.length !== 10 || answers.some((a) => !Number.isInteger(a) || a < 0 || a > 3)) {
+      return send(400, { error: '10문제를 모두 선택해 주세요.' });
+    }
+    if (!Object.hasOwn(players, signature)) return send(400, { error: '사인을 골라 주세요.' });
     if (typeof key !== 'string' || !UUID.test(key) ||
         (slot !== null && (!Number.isInteger(slot) || slot < 1 || slot > MAX_SLOT))) {
-      return send(400, { error: '새로고침한 뒤 다시 남겨 주세요.' });
+      return send(400, { error: '새로고침한 뒤 다시 제출해 주세요.' });
+    }
+    const boardData = await database('doran_jersey_board', {
+      room_id: jersey, requested_page: 1, can_read: false
+    });
+    if (!boardData) return missing();
+    let quizQuestions = [];
+    try {
+      const parsed = JSON.parse(boardData.prompt || '{}');
+      quizQuestions = Array.isArray(parsed.questions) ? parsed.questions : [];
+    } catch {
+      quizQuestions = [];
+    }
+    if (quizQuestions.length !== 10) {
+      return send(400, { error: '시험지 데이터를 읽을 수 없어요.' });
+    }
+    const results = quizQuestions.map((item, idx) => answers[idx] === item.a);
+    const correct = results.filter(Boolean).length;
+    const score = correct * 10;
+    const questionSummary = nickname.slice(0, 60);
+    const bodyJson = JSON.stringify({ answers, note, score });
+    if (bodyJson.length > 1000) {
+      return send(400, { error: '한마디가 너무 길어요. 조금 줄여 주세요.' });
     }
     const result = await database('doran_jersey_write', {
-      room_id: jersey, signer: signature, question_text: question, note_text: body, preferred_slot: slot, submission_key: key, rate_key: rateKey(jersey)
+      room_id: jersey, signer: signature, question_text: questionSummary, note_text: bodyJson, preferred_slot: slot, submission_key: key, rate_key: rateKey(jersey)
     });
     if (result.error === 'missing') return missing();
     if (result.error === 'taken') return send(409, { error: '이미 사용 중인 자리예요.' });
     if (result.error === 'rate') return limited();
-    return send(201, { slot: result.slot });
+    return send(201, { slot: result.slot, score, correct, total: 10, results });
   } catch (error) {
     console.error('Doran jersey request failed', error.message);
     return send(503, { error: '지금은 유니폼에 연결할 수 없어요. 잠시 뒤 다시 시도해 주세요.' });

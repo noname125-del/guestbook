@@ -4,17 +4,34 @@ const byId = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const jersey = params.get('j');
 
+const PRESET_QUIZ_POOL = [
+  { q: '올해 내 솔랭 최고 티어는?', options: ['아이언~실버', '골드~플래', '에메~다이아', '마스터 이상'] },
+  { q: '내가 제일 자신 있는 포지션은?', options: ['탑·정글', '미드', '원딜', '서폿'] },
+  { q: '롤 하다가 내가 제일 많이 하는 말은?', options: ['갱 좀 와줘', '나이스!', '아 까비', '이거 왜 죽음?'] },
+  { q: '올해 내가 제일 많이 한 챔피언 유형은?', options: ['탱커·브루저', '메이지·암살자', '원거리 딜러', '유틸·이니시 서폿'] },
+  { q: '한타 지고 나서 내 반응은?', options: ['내 탓 인정', '팀원 탓하기', '조용히 다음 판', '바로 끄고 쉼'] },
+  { q: '5명 중 내가 제일 좋아하는 선수 사인은?', options: ['도란', '카나비', '쇼메이커', '스매쉬·딜라이트'] },
+  { q: 'LCK 직관 갈 때 내가 꼭 챙기는 건?', options: ['응원봉·슬로건', '간식·음료', '보조배터리', '몸만 감'] },
+  { q: '응원 선수가 경기 이겼을 때 내 반응은?', options: ['소리 지름', '조용히 미소', '짤 저장부터', '바로 하이라이트'] },
+  { q: '올해 가장 아찔했던 내 솔랭 연패는?', options: ['3연패 이내', '4~6연패', '7~9연패', '두 자릿수 연패'] },
+  { q: '내년에 듀오 같이 할 때 나와 잘 맞는 타입은?', options: ['오더해 주는 타입', '묵묵히 캐리', '텐션 높은 타입', '아무나 환영'] },
+  { q: 'LCK 경기 볼 때 내 주 시청 스타일은?', options: ['혼자 집중 시청', '친구랑 디코', '직관 러버', '하이라이트만'] },
+  { q: '경기 지고 난 날 내가 하는 행동은?', options: ['커뮤니티 안 봄', '분석글 정독', '칼바람 한 판', '바로 취침'] }
+];
+
 const createDialog = byId('create-dialog');
 const dialog = byId('message-dialog');
 const title = byId('dialog-title');
+const takeSetup = byId('take-setup');
 const picker = byId('signature-options');
-const form = byId('message-form');
+const runner = byId('quiz-runner');
+const resultView = byId('quiz-result');
 const unlockForm = byId('unlock-form');
 const inbox = byId('inbox');
 const readView = byId('read-view');
-const panels = [picker, form, unlockForm, inbox, readView];
+const panels = [takeSetup, runner, resultView, unlockForm, inbox, readView];
 
-const message = byId('message');
+const setupError = byId('setup-error');
 const formError = byId('form-error');
 const submit = byId('submit');
 const read = byId('unlock');
@@ -31,8 +48,6 @@ let ownerToken;
 let board;
 let pickerChoice;
 let selectedSlot = null;
-let selectedQuestion = '';
-let createPrompts = [];
 let pending;
 let sending = false;
 let returnFocus;
@@ -40,851 +55,845 @@ let backAction;
 let loadVersion = 0;
 let toastTimer;
 
-let inboxFilter = 'all';
-let currentFilteredEntries = [];
-let currentLetterIndex = 0;
+// 출제 에디터 상태
+let draftQuestions = Array.from({ length: 10 }, () => ({ q: '', options: ['', '', '', ''], a: 0 }));
+let activeQIndex = 0;
+
+// 응시 상태
+let takerNickname = '';
+let takerAnswers = Array(10).fill(null);
+let runnerIndex = 0;
+
+// 답안지 상세
+let currentEntries = [];
+let currentReviewIndex = 0;
 
 function showToast(text) {
   clearTimeout(toastTimer);
   toastEl.textContent = text;
   toastEl.hidden = false;
-  toastTimer = setTimeout(() => {
-    toastEl.hidden = true;
-  }, 2400);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
 }
 
-function playerName(signature) {
-  return Object.hasOwn(players, signature) ? players[signature].name : signature;
-}
-
-function signatureMark(signature) {
-  const asset = Object.hasOwn(players, signature) ? players[signature].asset : null;
-  if (!asset) {
-    const label = document.createElement('span');
-    label.textContent = playerName(signature);
-    return label;
+function parseBoardMeta(raw) {
+  if (!raw) return { number: '', questions: [] };
+  try {
+    const parsed = JSON.parse(raw);
+    return {
+      number: typeof parsed?.number === 'string' ? parsed.number : '',
+      questions: Array.isArray(parsed?.questions) ? parsed.questions : []
+    };
+  } catch {
+    return { number: '', questions: [] };
   }
-  const image = document.createElement('img');
-  image.src = asset;
-  image.alt = '';
-  image.className = 'autograph';
-  return image;
 }
 
-async function request(options = {}, page) {
-  const query = new URLSearchParams();
-  if (jersey) query.set('j', jersey);
-  if (page) query.set('page', page);
-  const headers = new Headers(options.headers);
-  if (ownerToken) headers.set('X-Jersey-Owner', ownerToken);
-  const response = await fetch('/api/messages?' + query, { ...options, headers, cache: 'no-store' });
-  const data = await response.json();
-  if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status });
-  return data;
+function parseNoteBody(raw) {
+  if (!raw) return { answers: [], note: '', score: 0 };
+  try {
+    const parsed = JSON.parse(raw);
+    return {
+      answers: Array.isArray(parsed?.answers) ? parsed.answers : [],
+      note: typeof parsed?.note === 'string' ? parsed.note : '',
+      score: Number(parsed?.score) || 0
+    };
+  } catch {
+    return { answers: [], note: '', score: 0 };
+  }
 }
 
-function post(operation, data) {
-  return request({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...data, operation })
+function setStatus(text, isError = false) {
+  notice.textContent = text;
+  notice.classList.toggle('error', isError);
+}
+
+function setBusy(button, busy) {
+  button.disabled = busy;
+  button.setAttribute('aria-busy', String(busy));
+}
+
+function showError(element, text) {
+  element.textContent = text;
+  element.hidden = !text;
+}
+
+function cleanText(v) {
+  return String(v || '').replace(/\r\n?/g, '\n').trim();
+}
+
+function isQuestionValid(item) {
+  const q = cleanText(item.q);
+  const validOpts = item.options.map((o) => cleanText(o)).filter(Boolean);
+  return q.length > 0 && validOpts.length >= 2 && cleanText(item.options[item.a]).length > 0;
+}
+
+function syncCurrentEditorToDraft() {
+  const item = draftQuestions[activeQIndex];
+  item.q = byId('q-text').value;
+  for (let i = 0; i < 4; i += 1) {
+    item.options[i] = byId(`q-opt-${i}`).value;
+  }
+  const checked = document.querySelector('input[name="correct-opt"]:checked');
+  item.a = checked ? Number(checked.value) : 0;
+}
+
+function renderQuizEditor() {
+  const tabsEl = byId('quiz-tabs');
+  tabsEl.replaceChildren();
+  let readyCount = 0;
+  draftQuestions.forEach((item, idx) => {
+    const ok = isQuestionValid(item);
+    if (ok) readyCount += 1;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quiz-tab' + (idx === activeQIndex ? ' active' : '') + (ok ? ' done' : '');
+    btn.textContent = `Q${idx + 1}`;
+    btn.addEventListener('click', () => {
+      syncCurrentEditorToDraft();
+      activeQIndex = idx;
+      renderQuizEditor();
+    });
+    tabsEl.append(btn);
+  });
+
+  byId('quiz-ready-count').textContent = `(${readyCount}/10 완성)`;
+  byId('quiz-num-badge').textContent = `Q${activeQIndex + 1}`;
+  const current = draftQuestions[activeQIndex];
+  byId('q-text').value = current.q;
+  for (let i = 0; i < 4; i += 1) {
+    byId(`q-opt-${i}`).value = current.options[i] || '';
+  }
+  const radio = byId(`correct-${current.a}`) || byId('correct-0');
+  radio.checked = true;
+  byId('q-prev').disabled = activeQIndex === 0;
+  byId('q-next').disabled = activeQIndex === 9;
+}
+
+function initPresetDrawer() {
+  const drawer = byId('preset-drawer');
+  drawer.replaceChildren();
+  PRESET_QUIZ_POOL.forEach((preset) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'preset-pick-chip';
+    chip.textContent = preset.q;
+    chip.addEventListener('click', () => {
+      draftQuestions[activeQIndex] = {
+        q: preset.q,
+        options: [...preset.options],
+        a: 0
+      };
+      renderQuizEditor();
+      drawer.hidden = true;
+    });
+    drawer.append(chip);
   });
 }
 
-function parsePrompts(raw) {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed.filter((q) => typeof q === 'string' && q.trim());
-  } catch {
-    if (typeof raw === 'string' && raw.trim()) return [raw.trim()];
+function autofillEmptyQuestions() {
+  syncCurrentEditorToDraft();
+  let poolIdx = 0;
+  const used = new Set(draftQuestions.map((d) => cleanText(d.q)));
+  for (let i = 0; i < 10; i += 1) {
+    if (!isQuestionValid(draftQuestions[i])) {
+      while (poolIdx < PRESET_QUIZ_POOL.length && used.has(PRESET_QUIZ_POOL[poolIdx].q)) {
+        poolIdx += 1;
+      }
+      const preset = PRESET_QUIZ_POOL[poolIdx % PRESET_QUIZ_POOL.length];
+      poolIdx += 1;
+      used.add(preset.q);
+      draftQuestions[i] = { q: preset.q, options: [...preset.options], a: 0 };
+    }
   }
-  return [];
+  renderQuizEditor();
+  showToast('빈 문제를 추천 질문으로 채웠어요');
 }
 
-function renderRosterBar(entries) {
-  const bar = byId('roster-bar');
-  const collected = new Set(entries.filter((e) => !e.hidden).map((e) => e.signature));
-  bar.replaceChildren();
-  for (const [key, player] of Object.entries(players)) {
-    const pill = document.createElement('span');
-    pill.className = 'roster-pill' + (collected.has(key) ? ' collected' : '');
-    const dot = document.createElement('span');
-    dot.className = 'dot';
-    dot.setAttribute('aria-hidden', 'true');
-    pill.append(dot, document.createTextNode(player.name));
-    bar.append(pill);
-  }
-  bar.hidden = false;
+function autograph(code) {
+  const img = document.createElement('img');
+  img.src = players[code].asset;
+  img.alt = '';
+  img.className = 'autograph';
+  return img;
 }
 
-function renderBoard(value) {
-  board = value;
-  document.title = board.name + ' · 2026 롤링페이퍼';
-  document.querySelector('h1').textContent = board.name;
-
-  const patch = byId('name-patch');
-  patch.textContent = board.name;
-  patch.classList.toggle('long', Array.from(board.name).length > 10);
-
-  const visibleEntries = board.entries.filter((entry) => !entry.hidden);
-  byId('top').hidden = false;
-  byId('board-title-text').textContent = board.name;
-  byId('board-count').textContent = `${visibleEntries.length}/12`;
-
-  const prompts = parsePrompts(board.prompt);
-  const qStrip = byId('question-strip');
-  const qChips = byId('board-questions');
-  qChips.replaceChildren();
-  if (prompts.length) {
-    for (const q of prompts) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'q-chip';
-      chip.textContent = q;
-      chip.addEventListener('click', () => {
-        selectedQuestion = q;
-        showPicker(chip, null);
-      });
-      qChips.append(chip);
-    }
-    qStrip.hidden = false;
-  } else {
-    qStrip.hidden = true;
-  }
-
-  byId('pager').hidden = board.pages < 2;
-  byId('board-number').textContent = `${board.page} / ${board.pages}`;
-  previous.disabled = board.page <= 1;
-  next.disabled = board.page >= board.pages;
-
-  write.disabled = false;
-  read.disabled = false;
-  read.textContent = board.owner ? '받은 편지 보기' : '편지 열기';
-  share.hidden = false;
-  saveImage.hidden = false;
-
-  renderRosterBar(visibleEntries);
-
-  const notes = new Map(board.entries.map((entry) => [entry.slot, entry]));
-  const slots = byId('slots');
-  slots.replaceChildren();
-
-  for (let index = 1; index <= 12; index++) {
-    const slotNumber = (board.page - 1) * 12 + index;
-    const entry = notes.get(slotNumber);
-
-    if (!entry || entry.hidden) {
-      const emptyBtn = document.createElement('button');
-      emptyBtn.type = 'button';
-      emptyBtn.className = 'slot slot-empty';
-      emptyBtn.textContent = '+';
-      emptyBtn.setAttribute('aria-label', `${index}번 자리에 사인 남기기`);
-      emptyBtn.addEventListener('click', () => showPicker(emptyBtn, slotNumber));
-      slots.append(emptyBtn);
-      continue;
-    }
-
-    const mark = document.createElement(board.owner ? 'button' : 'span');
-    mark.className = 'slot';
-    mark.append(signatureMark(entry.signature));
-
-    if (board.owner) {
-      mark.type = 'button';
-      mark.setAttribute('aria-label', `${playerName(entry.signature)} 사인 편지 읽기`);
-      mark.addEventListener('click', () => {
-        const list = board.entries.filter((e) => !e.hidden && e.body !== null);
-        const idx = list.findIndex((e) => e.slot === entry.slot);
-        currentFilteredEntries = list;
-        currentLetterIndex = Math.max(0, idx);
-        showLetter(entry, mark);
-      });
-    } else {
-      mark.setAttribute('role', 'img');
-      mark.setAttribute('aria-label', `${playerName(entry.signature)} 사인`);
-    }
-    slots.append(mark);
-  }
-}
-
-async function load(page, feedback = '') {
-  const sequence = ++loadVersion;
-  notice.textContent = board ? '' : '재킷을 불러오는 중…';
-  try {
-    const value = await request({}, page);
-    if (sequence === loadVersion) {
-      renderBoard(value);
-      notice.textContent = '';
-      if (feedback) showToast(feedback);
-    }
-  } catch (error) {
-    if (sequence !== loadVersion) return;
-    notice.textContent = error.status === 404 ? '이 링크의 재킷을 찾을 수 없어요.' : '재킷을 불러오지 못했어요.';
-    if (error.status !== 404) {
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'text-action';
-      retry.textContent = '다시 불러오기';
-      retry.addEventListener('click', () => load(page, feedback));
-      notice.append(' ', retry);
-    }
-  }
-}
-
-function showPanel(panel, label, opener, previousPanel) {
+function showPanel(panel, heading, previousStep) {
+  title.textContent = heading;
+  backAction = previousStep;
+  back.hidden = !previousStep;
+  panels.forEach((section) => { section.hidden = section !== panel; });
+  showError(setupError, '');
+  showError(formError, '');
+  showError(byId('unlock-error'), '');
   if (!dialog.open) {
-    returnFocus = opener;
+    returnFocus = document.activeElement;
     dialog.showModal();
   }
-  for (const candidate of panels) candidate.hidden = candidate !== panel;
-  title.textContent = label;
-  backAction = previousPanel;
-  back.hidden = !backAction;
   title.focus();
 }
 
-function showPicker(opener = write, preferredSlot = null) {
-  selectedSlot = preferredSlot;
-  for (const option of picker.children) {
-    option.setAttribute('aria-pressed', String(option.dataset.choice === pickerChoice));
-  }
-  showPanel(picker, '선수 사인 고르기', opener);
+function closeDialog() {
+  dialog.close();
+  returnFocus?.focus();
 }
 
-function renderComposerQuestions() {
-  const prompts = parsePrompts(board?.prompt);
-  const wrap = byId('composer-question-wrap');
-  const list = byId('composer-q-list');
-  list.replaceChildren();
-  if (!prompts.length) {
-    selectedQuestion = '';
-    wrap.hidden = true;
-    return;
-  }
-  const choices = [...prompts, '자유 한마디'];
-  if (!selectedQuestion || !choices.includes(selectedQuestion)) {
-    selectedQuestion = prompts[0];
-  }
-  for (const label of choices) {
-    const qVal = label === '자유 한마디' ? '' : label;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'composer-q-btn' + (selectedQuestion === qVal ? ' active' : '');
-    btn.textContent = label;
-    btn.addEventListener('click', () => {
-      selectedQuestion = qVal;
-      for (const child of list.children) {
-        child.classList.toggle('active', child === btn);
-      }
-    });
-    list.append(btn);
-  }
-  wrap.hidden = false;
-}
-
-function showComposer(choice) {
-  pickerChoice = choice;
-  formError.hidden = true;
-  byId('selected-signature').replaceChildren(
-    signatureMark(choice),
-    document.createTextNode(playerName(choice) + ' 사인')
-  );
-  renderComposerQuestions();
-  showPanel(form, '편지 쓰기', write, () => showPicker(write, selectedSlot));
-}
-
-for (const [choice, player] of Object.entries(players)) {
-  const option = document.createElement('button');
-  option.type = 'button';
-  option.dataset.choice = choice;
-  option.append(signatureMark(choice), document.createTextNode(player.name));
-  option.addEventListener('click', () => showComposer(choice));
-  picker.append(option);
-}
-
-function renderInboxList() {
-  const allEntries = board.entries.filter((entry) => !entry.hidden && entry.body !== null);
-  const filtered = inboxFilter === 'all'
-    ? allEntries
-    : allEntries.filter((entry) => entry.signature === inboxFilter);
-
-  currentFilteredEntries = filtered;
-  const listEl = byId('inbox-list');
-  listEl.replaceChildren();
-
-  for (let i = 0; i < filtered.length; i++) {
-    const entry = filtered[i];
+function renderPicker() {
+  picker.replaceChildren(...Object.entries(players).map(([code, player]) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'inbox-item';
-
-    const textWrap = document.createElement('div');
-    textWrap.className = 'inbox-item-text';
-
-    const titleLine = document.createElement('span');
-    titleLine.className = 'inbox-item-title';
-    titleLine.textContent = entry.question
-      ? `${playerName(entry.signature)} · ${entry.question}`
-      : `${playerName(entry.signature)} 사인`;
-
-    const previewLine = document.createElement('span');
-    previewLine.className = 'inbox-item-preview';
-    previewLine.textContent = entry.body;
-
-    textWrap.append(titleLine, previewLine);
-    button.append(textWrap, signatureMark(entry.signature));
+    button.setAttribute('aria-pressed', String(pickerChoice === code));
+    button.append(autograph(code), player.name);
     button.addEventListener('click', () => {
-      currentLetterIndex = i;
-      showLetter(entry, read, showInbox);
+      pickerChoice = code;
+      renderPicker();
     });
-    listEl.append(button);
-  }
-
-  if (!filtered.length) {
-    const empty = document.createElement('p');
-    empty.className = 'empty-message';
-    empty.textContent = '해당 조건의 편지가 아직 없어요.';
-    listEl.append(empty);
-  }
+    return button;
+  }));
 }
 
-function showInbox() {
-  const allEntries = board.entries.filter((entry) => !entry.hidden && entry.body !== null);
-  const collectedCount = new Set(allEntries.map((e) => e.signature)).size;
+function startRunner() {
+  runnerIndex = 0;
+  takerAnswers = Array(10).fill(null);
+  byId('taker-note').value = '';
+  renderRunnerStep();
+  showPanel(runner, '연말고사 풀기', () => showPanel(takeSetup, '응시 준비'));
+}
+
+function renderRunnerStep() {
+  const meta = parseBoardMeta(board.prompt);
+  const qItem = meta.questions[runnerIndex];
+  if (!qItem) return;
+
+  byId('runner-step').textContent = `${runnerIndex + 1} / 10`;
+  byId('progress-fill').style.width = `${(runnerIndex + 1) * 10}%`;
+  byId('runner-question').textContent = qItem.q;
+
+  const optsEl = byId('runner-options');
+  optsEl.replaceChildren();
+  qItem.options.forEach((optText, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'runner-opt-btn' + (takerAnswers[runnerIndex] === idx ? ' selected' : '');
+    const num = document.createElement('span');
+    num.className = 'runner-opt-num';
+    num.textContent = String(idx + 1);
+    const label = document.createElement('span');
+    label.textContent = optText;
+    btn.append(num, label);
+    btn.addEventListener('click', () => {
+      takerAnswers[runnerIndex] = idx;
+      showError(formError, '');
+      if (runnerIndex < 9) {
+        runnerIndex += 1;
+        renderRunnerStep();
+      } else {
+        renderRunnerStep();
+      }
+    });
+    optsEl.append(btn);
+  });
+
+  const isLast = runnerIndex === 9;
+  byId('runner-note-wrap').hidden = !isLast;
+  byId('runner-prev').hidden = runnerIndex === 0;
+  byId('runner-next').hidden = isLast;
+  submit.hidden = !isLast;
+}
+
+function showResultPanel(data) {
+  byId('result-score').textContent = `${data.score}점`;
+  byId('result-sub').textContent = `10문제 중 ${data.correct}개를 맞혔어요!`;
+  const grid = byId('result-ox-grid');
+  grid.replaceChildren();
+  (data.results || []).forEach((ok, idx) => {
+    const chip = document.createElement('div');
+    chip.className = 'ox-chip ' + (ok ? 'ok' : 'ng');
+    chip.textContent = `Q${idx + 1} ${ok ? 'O' : 'X'}`;
+    grid.append(chip);
+  });
+  showPanel(resultView, '채점 결과');
+}
+
+function renderBoard(data) {
+  board = data;
+  const meta = parseBoardMeta(data.prompt);
+  document.title = `${data.name}의 2026 연말고사`;
+  byId('board-title-text').textContent = `${data.name}의 연말고사`;
+  byId('name-patch').textContent = data.name;
+  const numberPatch = byId('number-patch');
+  if (meta.number) {
+    numberPatch.textContent = `#${meta.number}`;
+    numberPatch.hidden = false;
+  } else {
+    numberPatch.hidden = true;
+  }
+
+  byId('board-count').textContent = `${data.entries.length}/12`;
+  byId('board-number').textContent = `${data.page} / ${data.pages}`;
+  byId('pager').hidden = data.pages <= 1;
+  previous.disabled = data.page <= 1;
+  next.disabled = data.page >= data.pages;
+  read.textContent = data.owner ? '답안지 보기' : '출제자 답안지';
+  saveImage.hidden = false;
+  share.hidden = false;
+
+  const bySlot = new Map(data.entries.map((entry) => [entry.slot, entry]));
+  const startSlot = (data.page - 1) * 12 + 1;
+  const slots = [];
+  for (let slot = startSlot; slot < startSlot + 12; slot += 1) {
+    const entry = bySlot.get(slot);
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'slot';
+    if (entry?.signature && players[entry.signature]) {
+      cell.classList.add('filled');
+      const nickname = entry.question || '익명';
+      cell.setAttribute('aria-label', `${nickname} (${players[entry.signature].name} 사인)`);
+      const tag = document.createElement('span');
+      tag.className = 'slot-score-tag';
+      tag.textContent = nickname;
+      cell.append(autograph(entry.signature), tag);
+      cell.addEventListener('click', () => {
+        if (board.owner) {
+          openReviewBySlot(entry.slot);
+        } else {
+          showToast(`${nickname} · ${players[entry.signature].name} 사인`);
+        }
+      });
+    } else if (entry?.hidden) {
+      cell.classList.add('hidden-slot');
+      cell.disabled = true;
+    } else {
+      cell.classList.add('empty');
+      cell.setAttribute('aria-label', `${slot}번 자리에서 시험 보기`);
+      const plus = document.createElement('span');
+      plus.className = 'slot-plus';
+      plus.textContent = '+';
+      cell.append(plus);
+      cell.addEventListener('click', () => {
+        selectedSlot = slot;
+        openTakeSetup();
+      });
+    }
+    slots.push(cell);
+  }
+  byId('slots').replaceChildren(...slots);
+}
+
+function openTakeSetup() {
+  pickerChoice = Object.keys(players)[0];
+  byId('taker-nickname').value = takerNickname;
+  renderPicker();
+  showPanel(takeSetup, '응시 준비');
+}
+
+function openInbox() {
+  currentEntries = board.entries
+    .filter((e) => !e.hidden)
+    .map((e) => {
+      const parsedBody = parseNoteBody(e.body);
+      return {
+        ...e,
+        nickname: e.question || '익명',
+        score: parsedBody.score,
+        parsedBody
+      };
+    })
+    .sort((a, b) => b.score - a.score || a.slot - b.slot);
 
   const statsEl = byId('inbox-stats');
-  statsEl.replaceChildren();
-  const countPill = document.createElement('span');
-  countPill.className = 'pill-num';
-  countPill.textContent = `편지 ${allEntries.length}통`;
-  const signPill = document.createElement('span');
-  signPill.className = 'pill-num';
-  signPill.textContent = `사인 ${collectedCount}/${Object.keys(players).length}`;
-  statsEl.append(countPill, signPill);
-
-  const filtersEl = byId('inbox-filters');
-  filtersEl.replaceChildren();
-  const filterItems = [{ key: 'all', label: `전체 (${allEntries.length})` }];
-  for (const [key, player] of Object.entries(players)) {
-    const count = allEntries.filter((e) => e.signature === key).length;
-    if (count > 0) filterItems.push({ key, label: `${player.name} (${count})` });
+  if (currentEntries.length) {
+    const avg = Math.round(currentEntries.reduce((s, e) => s + e.score, 0) / currentEntries.length);
+    statsEl.textContent = `총 ${currentEntries.length}명 · 평균 ${avg}점`;
+  } else {
+    statsEl.textContent = '아직 응시자가 없어요';
   }
-  if (!filterItems.some((f) => f.key === inboxFilter)) inboxFilter = 'all';
 
-  for (const item of filterItems) {
-    const pill = document.createElement('button');
-    pill.type = 'button';
-    pill.className = 'filter-pill' + (inboxFilter === item.key ? ' active' : '');
-    pill.textContent = item.label;
-    pill.setAttribute('role', 'tab');
-    pill.setAttribute('aria-selected', String(inboxFilter === item.key));
-    pill.addEventListener('click', () => {
-      inboxFilter = item.key;
-      for (const child of filtersEl.children) {
-        child.classList.toggle('active', child === pill);
-        child.setAttribute('aria-selected', String(child === pill));
-      }
-      renderInboxList();
+  const listEl = byId('inbox-list');
+  listEl.replaceChildren();
+  if (!currentEntries.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-message';
+    empty.textContent = '아직 시험을 본 친구가 없어요.';
+    listEl.append(empty);
+  } else {
+    currentEntries.forEach((item, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'inbox-item';
+      const textWrap = document.createElement('div');
+      textWrap.className = 'inbox-item-text';
+      const head = document.createElement('span');
+      head.className = 'inbox-item-title';
+      head.textContent = `${idx + 1}위 · ${item.nickname} (${item.score}점)`;
+      const preview = document.createElement('span');
+      preview.className = 'inbox-item-preview';
+      preview.textContent = item.parsedBody.note || `${players[item.signature]?.name || ''} 사인`;
+      textWrap.append(head, preview);
+      btn.append(textWrap, autograph(item.signature));
+      btn.addEventListener('click', () => {
+        currentReviewIndex = idx;
+        openReview();
+      });
+      listEl.append(btn);
     });
-    filtersEl.append(pill);
   }
-
-  renderInboxList();
-  showPanel(inbox, '받은 편지함', read);
+  showPanel(inbox, '출제자 답안지');
 }
 
-function showLetter(entry, opener, previousPanel) {
+function openReviewBySlot(slot) {
+  currentEntries = board.entries
+    .filter((e) => !e.hidden)
+    .map((e) => {
+      const parsedBody = parseNoteBody(e.body);
+      return {
+        ...e,
+        nickname: e.question || '익명',
+        score: parsedBody.score,
+        parsedBody
+      };
+    })
+    .sort((a, b) => b.score - a.score || a.slot - b.slot);
+  const idx = currentEntries.findIndex((e) => e.slot === slot);
+  currentReviewIndex = idx >= 0 ? idx : 0;
+  openReview();
+}
+
+function openReview() {
+  const entry = currentEntries[currentReviewIndex];
+  if (!entry) return;
+  const meta = parseBoardMeta(board.prompt);
+
   const head = byId('letter-head');
-  head.replaceChildren(
-    document.createTextNode(`${playerName(entry.signature)} 사인`),
-    signatureMark(entry.signature)
-  );
-  const readMsg = byId('read-message');
-  const existingTag = document.querySelector('#read-view .letter-question-tag');
-  if (existingTag) existingTag.remove();
-  if (entry.question) {
-    const qTag = document.createElement('span');
-    qTag.className = 'letter-question-tag';
-    qTag.textContent = `Q. ${entry.question}`;
-    readMsg.before(qTag);
-  }
-  readMsg.textContent = entry.body ?? '';
+  head.replaceChildren();
+  const titleSpan = document.createElement('span');
+  titleSpan.textContent = `${entry.nickname} · ${entry.score}점`;
+  head.append(titleSpan, autograph(entry.signature));
 
-  const total = currentFilteredEntries.length;
-  byId('letter-pos').textContent = total > 0 ? `${currentLetterIndex + 1} / ${total}` : '';
-  byId('letter-prev').disabled = currentLetterIndex <= 0;
-  byId('letter-next').disabled = currentLetterIndex >= total - 1;
-
-  showPanel(readView, '편지 읽기', opener, previousPanel);
-}
-
-byId('letter-prev').addEventListener('click', () => {
-  if (currentLetterIndex > 0) {
-    currentLetterIndex--;
-    showLetter(currentFilteredEntries[currentLetterIndex], read, showInbox);
-  }
-});
-
-byId('letter-next').addEventListener('click', () => {
-  if (currentLetterIndex < currentFilteredEntries.length - 1) {
-    currentLetterIndex++;
-    showLetter(currentFilteredEntries[currentLetterIndex], read, showInbox);
-  }
-});
-
-function setSending(button, active) {
-  sending = active;
-  button.disabled = active;
-  button.setAttribute('aria-busy', String(active));
-  byId('close').disabled = active;
-  back.disabled = active;
-}
-
-byId('close').addEventListener('click', () => dialog.close());
-back.addEventListener('click', () => backAction?.());
-dialog.addEventListener('cancel', (event) => { if (sending) event.preventDefault(); });
-dialog.addEventListener('close', () => (returnFocus?.isConnected ? returnFocus : write).focus());
-
-write.addEventListener('click', () => {
-  selectedQuestion = '';
-  showPicker(write, null);
-});
-previous.addEventListener('click', () => load(board.page - 1));
-next.addEventListener('click', () => load(board.page + 1));
-
-function resizeCount() {
-  byId('length').textContent = message.value.length + ' / 100';
-}
-message.addEventListener('input', resizeCount);
-
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (sending) return;
-  const body = message.value.trim();
-  if (!body || !pickerChoice) {
-    formError.textContent = '편지 내용을 입력해 주세요.';
-    formError.hidden = false;
-    message.focus();
-    return;
+  const noteBox = byId('taker-note-box');
+  if (entry.parsedBody.note) {
+    noteBox.textContent = `"${entry.parsedBody.note}"`;
+    noteBox.hidden = false;
+  } else {
+    noteBox.hidden = true;
   }
 
-  if (pending?.body !== body || pending.signature !== pickerChoice || pending.slot !== selectedSlot || pending.question !== selectedQuestion) {
-    const used = new Set(board.entries.map((entry) => entry.slot));
-    const slot = selectedSlot && !used.has(selectedSlot)
-      ? selectedSlot
-      : Array.from({ length: 12 }, (_, index) => (board.page - 1) * 12 + index + 1)
-          .find((number) => !used.has(number)) ?? null;
-    pending = { body, question: selectedQuestion, signature: pickerChoice, slot, key: crypto.randomUUID() };
-  }
-
-  setSending(submit, true);
-  message.readOnly = true;
-  formError.hidden = true;
-  try {
-    const saved = await post('write', pending);
-    pickerChoice = undefined;
-    selectedSlot = null;
-    pending = undefined;
-    form.reset();
-    resizeCount();
-    dialog.close();
-    await load(Math.ceil(saved.slot / 12), '사인과 편지를 남겼어요.');
-  } catch (error) {
-    if (error.status === 409 && pending.slot !== null) {
-      pending = { ...pending, slot: null, key: crypto.randomUUID() };
-      selectedSlot = null;
-      formError.textContent = '그 자리가 먼저 채워졌어요. 다시 누르면 빈자리에 남겨요.';
-    } else {
-      formError.textContent = error.status ? error.message : '연결이 끊겼어요. 잠시 뒤 다시 눌러 주세요.';
-    }
-    formError.hidden = false;
-  } finally {
-    setSending(submit, false);
-    message.readOnly = false;
-    if (dialog.open) submit.focus();
-  }
-});
-
-read.addEventListener('click', () => {
-  if (board.owner) {
-    showInbox();
-    return;
-  }
-  unlockForm.reset();
-  byId('unlock-error').hidden = true;
-  showPanel(unlockForm, '편지 열기', read);
-});
-
-unlockForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (sending) return;
-  const button = unlockForm.querySelector('button');
-  const errorBox = byId('unlock-error');
-  const password = byId('owner-password');
-  setSending(button, true);
-  errorBox.hidden = true;
-  try {
-    const auth = await post('unlock', { password: password.value });
-    ownerToken = auth.token;
-    const value = await request({}, board.page);
-    renderBoard(value);
-    password.value = '';
-    showInbox();
-  } catch (error) {
-    errorBox.textContent = error.status ? error.message : '잠시 뒤 다시 시도해 주세요.';
-    errorBox.hidden = false;
-    password.focus();
-  } finally {
-    setSending(button, false);
-  }
-});
-
-share.addEventListener('click', async () => {
-  const url = new URL('/', location.origin);
-  url.searchParams.set('j', jersey);
-  try {
-    await navigator.clipboard.writeText(url.href);
-    showToast('링크를 복사했어요.');
-  } catch {
-    window.prompt('링크 복사', url.href);
-  }
-});
-
-function loadImg(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = src;
+  const list = byId('answer-review-list');
+  list.replaceChildren();
+  meta.questions.forEach((qItem, idx) => {
+    const chosenIdx = entry.parsedBody.answers[idx];
+    const ok = chosenIdx === qItem.a;
+    const row = document.createElement('div');
+    row.className = 'review-row';
+    const qEl = document.createElement('div');
+    qEl.className = 'review-q';
+    qEl.textContent = `Q${idx + 1}. ${qItem.q}`;
+    const aEl = document.createElement('div');
+    aEl.className = 'review-a ' + (ok ? 'ok' : 'ng');
+    const chosenText = qItem.options[chosenIdx] ?? '-';
+    const correctText = qItem.options[qItem.a] ?? '-';
+    aEl.textContent = ok
+      ? `O 선택: ${chosenText}`
+      : `X 선택: ${chosenText} (정답: ${correctText})`;
+    row.append(qEl, aEl);
+    list.append(row);
   });
+
+  byId('prev-letter').disabled = currentReviewIndex <= 0;
+  byId('next-letter').disabled = currentReviewIndex >= currentEntries.length - 1;
+  byId('read-pos').textContent = `${currentReviewIndex + 1} / ${currentEntries.length}`;
+  showPanel(readView, `${entry.nickname}의 답안지`, openInbox);
 }
 
-saveImage.addEventListener('click', async () => {
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+async function downloadJacketImage() {
   if (!board) return;
-  saveImage.disabled = true;
+  setBusy(saveImage, true);
   try {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1200;
-    canvas.height = 960;
-    const ctx = canvas.getContext('2d');
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
+    const loadImg = (src) => new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
     const jacketImg = await loadImg('/assets/jacket-illustration.webp');
-    const jW = 1056;
-    const jH = 792;
-    const jX = (canvas.width - jW) / 2;
-    const jY = 60;
-    ctx.drawImage(jacketImg, jX, jY, jW, jH);
-
-    // 등판 이름 마킹
-    ctx.fillStyle = '#b4e3d0';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const isLong = Array.from(board.name).length > 10;
-    ctx.font = `750 ${isLong ? 30 : 44}px "Pretendard Variable", Pretendard, sans-serif`;
-    ctx.fillText(board.name, canvas.width / 2, jY + jH * 0.30);
-
-    // 사인 12칸 합성 (흰색 반전)
-    const notes = new Map(board.entries.map((entry) => [entry.slot, entry]));
-    const gridX = jX + jW * 0.255;
-    const gridY = jY + jH * 0.405;
-    const gridW = jW * 0.49;
-    const gridH = jH * 0.41;
-    const cellW = gridW / 3;
-    const cellH = gridH / 4;
-
-    const uniqueSigs = [...new Set(board.entries.filter((e) => !e.hidden).map((e) => e.signature))];
-    const loadedSigs = new Map();
-    await Promise.all(uniqueSigs.map(async (sig) => {
-      const asset = players[sig]?.asset;
-      if (!asset) return;
-      const img = await loadImg(asset);
-      const off = document.createElement('canvas');
-      off.width = img.naturalWidth;
-      off.height = img.naturalHeight;
-      const octx = off.getContext('2d');
-      octx.drawImage(img, 0, 0);
-      octx.globalCompositeOperation = 'source-in';
-      octx.fillStyle = '#f2f5f3';
-      octx.fillRect(0, 0, off.width, off.height);
-      loadedSigs.set(sig, off);
-    }));
-
-    for (let index = 1; index <= 12; index++) {
-      const entry = notes.get((board.page - 1) * 12 + index);
-      if (!entry || entry.hidden) continue;
-      const col = (index - 1) % 3;
-      const row = Math.floor((index - 1) / 3);
-      const sigCanvas = loadedSigs.get(entry.signature);
-      if (!sigCanvas) continue;
-      const pad = 10;
-      const maxW = cellW - pad * 2;
-      const maxH = cellH - pad * 2;
-      const ratio = Math.min(maxW / sigCanvas.width, maxH / sigCanvas.height);
-      const w = sigCanvas.width * ratio;
-      const h = sigCanvas.height * ratio;
-      const x = gridX + col * cellW + (cellW - w) / 2;
-      const y = gridY + row * cellH + (cellH - h) / 2;
-      ctx.drawImage(sigCanvas, x, y, w, h);
-    }
-
-    // 하단 워터마크
-    ctx.fillStyle = '#646e68';
-    ctx.font = '600 22px "Pretendard Variable", Pretendard, sans-serif';
-    ctx.fillText(`2026 · ${board.name}`, canvas.width / 2, canvas.height - 46);
-
-    const link = document.createElement('a');
-    link.download = `${board.name}-jacket.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-    showToast('재킷 이미지를 저장했어요.');
-  } catch {
-    showToast('이미지 저장에 실패했어요.');
-  } finally {
-    saveImage.disabled = false;
-  }
-});
-
-const saveRecapBtn = byId('save-recap');
-saveRecapBtn.addEventListener('click', async () => {
-  if (!board || !board.owner) return;
-  saveRecapBtn.disabled = true;
-  try {
-    const allEntries = board.entries.filter((e) => !e.hidden && e.body !== null);
-    const counts = new Map();
-    for (const e of allEntries) counts.set(e.signature, (counts.get(e.signature) || 0) + 1);
-    const topEntry = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
-    const collected = new Set(allEntries.map((e) => e.signature));
-
     const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1350;
+    const W = 1200;
+    const H = 1040;
+    canvas.width = W;
+    canvas.height = H;
     const ctx = canvas.getContext('2d');
 
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, 1080, 1350);
-
-    // 상단 타이틀 영역
+    ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#1f513b';
-    ctx.font = '700 26px "Pretendard Variable", Pretendard, sans-serif';
+    ctx.font = '700 22px Pretendard, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('2026 연말 결산', 540, 86);
+    ctx.fillText(`2026 연말고사 · ${board.name}`, W / 2, 54);
 
-    ctx.fillStyle = '#141816';
-    ctx.font = '800 50px "Pretendard Variable", Pretendard, sans-serif';
-    ctx.fillText(board.name, 540, 148);
-
-    // 재킷 일러스트
-    const jacketImg = await loadImg('/assets/jacket-illustration.webp');
-    const jW = 820;
-    const jH = 615;
-    const jX = (1080 - jW) / 2;
-    const jY = 185;
+    const jW = 1040;
+    const jH = Math.round((jacketImg.height / jacketImg.width) * jW);
+    const jX = (W - jW) / 2;
+    const jY = 86;
     ctx.drawImage(jacketImg, jX, jY, jW, jH);
 
-    ctx.fillStyle = '#b4e3d0';
-    ctx.textBaseline = 'middle';
-    const isLong = Array.from(board.name).length > 10;
-    ctx.font = `750 ${isLong ? 24 : 34}px "Pretendard Variable", Pretendard, sans-serif`;
-    ctx.fillText(board.name, 540, jY + jH * 0.30);
+    const meta = parseBoardMeta(board.prompt);
+    ctx.fillStyle = '#1f513b';
+    ctx.font = '800 32px Pretendard, sans-serif';
+    ctx.fillText(board.name, W / 2, jY + jH * 0.25);
+    if (meta.number) {
+      ctx.fillStyle = '#191b1a';
+      ctx.font = '800 22px Pretendard, sans-serif';
+      ctx.fillText(`#${meta.number}`, W / 2, jY + jH * 0.295);
+    }
 
-    // 사인 12칸
-    const notes = new Map(board.entries.map((entry) => [entry.slot, entry]));
-    const gridX = jX + jW * 0.255;
-    const gridY = jY + jH * 0.405;
-    const gridW = jW * 0.49;
-    const gridH = jH * 0.41;
+    const bySlot = new Map(board.entries.map((e) => [e.slot, e]));
+    const startSlot = (board.page - 1) * 12 + 1;
+    const gridX = jX + jW * 0.285;
+    const gridY = jY + jH * 0.34;
+    const gridW = jW * 0.43;
+    const gridH = jH * 0.47;
     const cellW = gridW / 3;
     const cellH = gridH / 4;
 
-    const uniqueSigs = [...collected];
-    const loadedSigs = new Map();
-    await Promise.all(uniqueSigs.map(async (sig) => {
-      const asset = players[sig]?.asset;
-      if (!asset) return;
-      const img = await loadImg(asset);
-      const off = document.createElement('canvas');
-      off.width = img.naturalWidth;
-      off.height = img.naturalHeight;
-      const octx = off.getContext('2d');
-      octx.drawImage(img, 0, 0);
-      octx.globalCompositeOperation = 'source-in';
-      octx.fillStyle = '#f2f5f3';
-      octx.fillRect(0, 0, off.width, off.height);
-      loadedSigs.set(sig, off);
-    }));
-
-    for (let index = 1; index <= 12; index++) {
-      const entry = notes.get((board.page - 1) * 12 + index);
-      if (!entry || entry.hidden) continue;
-      const col = (index - 1) % 3;
-      const row = Math.floor((index - 1) / 3);
-      const sigCanvas = loadedSigs.get(entry.signature);
-      if (!sigCanvas) continue;
-      const pad = 8;
-      const ratio = Math.min((cellW - pad * 2) / sigCanvas.width, (cellH - pad * 2) / sigCanvas.height);
-      const w = sigCanvas.width * ratio;
-      const h = sigCanvas.height * ratio;
-      ctx.drawImage(sigCanvas, gridX + col * cellW + (cellW - w) / 2, gridY + row * cellH + (cellH - h) / 2, w, h);
+    const loadedSigns = new Map();
+    for (const [code, player] of Object.entries(players)) {
+      loadedSigns.set(code, await loadImg(player.asset));
     }
 
-    // 하단 결산 카드 박스 (3열 지표)
-    ctx.textBaseline = 'alphabetic';
-    const boxY = 845;
-    const tiles = [
-      { label: '받은 편지', value: `${allEntries.length}통` },
-      { label: '모은 사인', value: `${collected.size} / ${Object.keys(players).length}명` },
-      { label: '최다 사인', value: topEntry ? `${playerName(topEntry[0])} (${topEntry[1]})` : '-' }
-    ];
-    tiles.forEach((t, i) => {
-      const x = 90 + i * 310;
-      ctx.fillStyle = '#f6f7f8';
-      ctx.beginPath();
-      ctx.roundRect(x, boxY, 280, 128, 20);
-      ctx.fill();
-      ctx.fillStyle = '#646e68';
-      ctx.font = '600 22px "Pretendard Variable", Pretendard, sans-serif';
-      ctx.fillText(t.label, x + 140, boxY + 48);
-      ctx.fillStyle = '#141816';
-      ctx.font = '750 30px "Pretendard Variable", Pretendard, sans-serif';
-      ctx.fillText(t.value, x + 140, boxY + 95);
-    });
-
-    // 대표 한마디 미리보기
-    if (allEntries[0]) {
-      ctx.fillStyle = '#e9f3ee';
-      ctx.beginPath();
-      ctx.roundRect(90, 1005, 900, 210, 24);
-      ctx.fill();
+    for (let i = 0; i < 12; i += 1) {
+      const slot = startSlot + i;
+      const entry = bySlot.get(slot);
+      if (!entry || entry.hidden || !loadedSigns.has(entry.signature)) continue;
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const cx = gridX + col * cellW + cellW / 2;
+      const cy = gridY + row * cellH + cellH / 2;
+      const signImg = loadedSigns.get(entry.signature);
+      const sW = cellW * 0.72;
+      const sH = Math.min(cellH * 0.56, (signImg.height / signImg.width) * sW);
+      ctx.drawImage(signImg, cx - sW / 2, cy - sH / 2 - 6, sW, sH);
+      const nickname = entry.question || '익명';
       ctx.fillStyle = '#1f513b';
-      ctx.font = '700 22px "Pretendard Variable", Pretendard, sans-serif';
-      const qLabel = allEntries[0].question ? `Q. ${allEntries[0].question}` : `${playerName(allEntries[0].signature)} 사인 편지`;
-      ctx.fillText(qLabel.slice(0, 34), 540, 1058);
-
-      ctx.fillStyle = '#141816';
-      ctx.font = '600 28px "Pretendard Variable", Pretendard, sans-serif';
-      const msg = allEntries[0].body.replace(/\s+/g, ' ');
-      const line1 = msg.slice(0, 26);
-      const line2 = msg.slice(26, 52) + (msg.length > 52 ? '…' : '');
-      ctx.fillText(line1, 540, 1118);
-      if (line2) ctx.fillText(line2, 540, 1162);
+      ctx.font = '700 14px Pretendard, sans-serif';
+      ctx.fillText(nickname, cx, cy + sH / 2 + 10);
     }
 
-    ctx.fillStyle = '#646e68';
-    ctx.font = '600 22px "Pretendard Variable", Pretendard, sans-serif';
-    ctx.fillText('2026 롤링페이퍼', 540, 1290);
+    ctx.fillStyle = '#6f7774';
+    ctx.font = '600 18px Pretendard, sans-serif';
+    ctx.fillText(`${board.entries.length}명 응시 · 2026 연말고사`, W / 2, H - 36);
 
-    const link = document.createElement('a');
-    link.download = `${board.name}-2026-recap.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-    showToast('결산 카드를 저장했어요.');
+    const a = document.createElement('a');
+    a.download = `${board.name}-연말고사.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+    showToast('이미지로 저장했어요');
   } catch {
-    showToast('결산 카드 저장에 실패했어요.');
+    showToast('저장에 실패했어요');
   } finally {
-    saveRecapBtn.disabled = false;
-  }
-});
-
-const createButton = byId('create-submit');
-const createClose = byId('create-close');
-byId('create-open').addEventListener('click', () => {
-  createDialog.showModal();
-  byId('create-title').focus();
-});
-createClose.addEventListener('click', () => createDialog.close());
-createDialog.addEventListener('cancel', (event) => { if (createButton.disabled) event.preventDefault(); });
-createDialog.addEventListener('close', () => byId('create-open').focus());
-
-function renderSelectedPrompts() {
-  const container = byId('selected-prompts');
-  container.replaceChildren();
-  for (let i = 0; i < createPrompts.length; i++) {
-    const tag = document.createElement('span');
-    tag.className = 'selected-prompt-tag';
-    tag.append(document.createTextNode(createPrompts[i]));
-    const rm = document.createElement('button');
-    rm.type = 'button';
-    rm.setAttribute('aria-label', '질문 삭제');
-    rm.textContent = '×';
-    rm.addEventListener('click', () => {
-      createPrompts.splice(i, 1);
-      renderSelectedPrompts();
-    });
-    tag.append(rm);
-    container.append(tag);
-  }
-  container.hidden = createPrompts.length === 0;
-  for (const chip of document.querySelectorAll('#prompt-presets .preset-chip')) {
-    chip.classList.toggle('added', createPrompts.includes(chip.textContent));
+    setBusy(saveImage, false);
   }
 }
 
-function addCreatePrompt(text) {
-  const q = text.trim();
-  if (!q) return;
-  if (createPrompts.includes(q)) {
-    createPrompts = createPrompts.filter((item) => item !== q);
-    renderSelectedPrompts();
-    return;
-  }
-  if (createPrompts.length >= 5) {
-    showToast('질문은 최대 5개까지 추가할 수 있어요.');
-    return;
-  }
-  createPrompts.push(q);
-  renderSelectedPrompts();
+async function downloadRecapImage() {
+  if (!board) return;
+  const entries = currentEntries;
+  const canvas = document.createElement('canvas');
+  const W = 900;
+  const H = 1120;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#f6f7f8';
+  roundRect(ctx, 44, 44, W - 88, H - 88, 28);
+  ctx.fill();
+
+  ctx.fillStyle = '#1f513b';
+  ctx.font = '700 22px Pretendard, sans-serif';
+  ctx.fillText('2026 연말고사 성적표', 84, 112);
+
+  ctx.fillStyle = '#191b1a';
+  ctx.font = '800 40px Pretendard, sans-serif';
+  ctx.fillText(`${board.name}의 시험 결과`, 84, 166);
+
+  const avg = entries.length ? Math.round(entries.reduce((s, e) => s + e.score, 0) / entries.length) : 0;
+  ctx.fillStyle = '#6f7774';
+  ctx.font = '600 22px Pretendard, sans-serif';
+  ctx.fillText(`총 ${entries.length}명 응시 · 평균 ${avg}점`, 84, 210);
+
+  let y = 266;
+  entries.slice(0, 10).forEach((item, idx) => {
+    ctx.fillStyle = '#ffffff';
+    roundRect(ctx, 84, y, W - 168, 66, 16);
+    ctx.fill();
+    ctx.fillStyle = idx === 0 ? '#1f513b' : '#6f7774';
+    ctx.font = '800 22px Pretendard, sans-serif';
+    ctx.fillText(`${idx + 1}위`, 110, y + 41);
+
+    ctx.fillStyle = '#191b1a';
+    ctx.font = '700 22px Pretendard, sans-serif';
+    ctx.fillText(`${item.nickname} (${players[item.signature]?.name || ''})`, 176, y + 41);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#1f513b';
+    ctx.font = '800 24px Pretendard, sans-serif';
+    ctx.fillText(`${item.score}점`, W - 110, y + 41);
+    ctx.textAlign = 'left';
+    y += 78;
+  });
+
+  const a = document.createElement('a');
+  a.download = `${board.name}-성적표.png`;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+  showToast('성적표 이미지를 저장했어요');
 }
 
-byId('add-prompt-btn').addEventListener('click', () => {
-  const input = byId('jersey-prompt-input');
-  addCreatePrompt(input.value);
-  input.value = '';
-  input.focus();
-});
-
-for (const chip of document.querySelectorAll('#prompt-presets .preset-chip')) {
-  chip.addEventListener('click', () => addCreatePrompt(chip.textContent));
+async function api(method, payload, requestedPage) {
+  const query = new URLSearchParams();
+  if (jersey) query.set('j', jersey);
+  if (requestedPage != null) query.set('page', String(requestedPage));
+  const response = await fetch('/api/messages?' + query.toString(), {
+    method,
+    headers: {
+      ...(ownerToken ? { 'x-jersey-owner': ownerToken } : {}),
+      ...(payload ? { 'Content-Type': 'application/json' } : {})
+    },
+    ...(payload ? { body: JSON.stringify(payload) } : {})
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw Object.assign(new Error(data.error || '잠시 후 다시 시도해 주세요.'), { status: response.status });
+  }
+  return data;
 }
 
-byId('create-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (createButton.disabled) return;
-  const errorBox = byId('create-error');
-  const password = byId('create-password');
-  errorBox.hidden = true;
-  if (!isFourCharacterPassword(password.value)) {
-    errorBox.textContent = '비밀번호를 4글자로 입력해 주세요.';
-    errorBox.hidden = false;
-    password.focus();
-    return;
-  }
-  createButton.disabled = createClose.disabled = true;
-  createButton.setAttribute('aria-busy', 'true');
+async function load(requestedPage) {
+  const version = ++loadVersion;
+  write.disabled = true;
+  read.disabled = true;
+  previous.disabled = true;
+  next.disabled = true;
+  setStatus('시험지를 불러오는 중…');
   try {
-    const result = await post('create', {
-      name: byId('jersey-name').value.trim(),
-      prompts: createPrompts,
-      password: password.value
-    });
-    const url = new URL('/', location.origin);
-    url.searchParams.set('j', result.jersey);
-    location.assign(url.href);
+    const data = await api('GET', undefined, requestedPage);
+    if (version !== loadVersion) return;
+    renderBoard(data);
+    setStatus('');
+    write.disabled = false;
+    read.disabled = false;
   } catch (error) {
-    errorBox.textContent = error.status ? error.message : '링크를 만들지 못했어요. 다시 시도해 주세요.';
-    errorBox.hidden = false;
-  } finally {
-    createButton.disabled = createClose.disabled = false;
-    createButton.setAttribute('aria-busy', 'false');
+    if (version !== loadVersion) return;
+    setStatus(error.message, true);
+    if (error.status !== 404) {
+      write.disabled = false;
+      read.disabled = false;
+    }
   }
-});
+}
 
-if (jersey) {
+// 초기 분기
+if (!jersey) {
+  byId('top').hidden = true;
+  byId('start').hidden = false;
+  byId('board').hidden = true;
+  initPresetDrawer();
+  renderQuizEditor();
+
+  byId('create-open').addEventListener('click', () => {
+    returnFocus = document.activeElement;
+    showError(byId('create-error'), '');
+    createDialog.showModal();
+    byId('create-title').focus();
+  });
+  byId('create-close').addEventListener('click', () => createDialog.close());
+
+  byId('toggle-presets').addEventListener('click', () => {
+    const drawer = byId('preset-drawer');
+    drawer.hidden = !drawer.hidden;
+  });
+  byId('autofill-quiz').addEventListener('click', autofillEmptyQuestions);
+  byId('q-prev').addEventListener('click', () => {
+    if (activeQIndex > 0) {
+      syncCurrentEditorToDraft();
+      activeQIndex -= 1;
+      renderQuizEditor();
+    }
+  });
+  byId('q-next').addEventListener('click', () => {
+    if (activeQIndex < 9) {
+      syncCurrentEditorToDraft();
+      activeQIndex += 1;
+      renderQuizEditor();
+    }
+  });
+
+  byId('create-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    syncCurrentEditorToDraft();
+    const errorEl = byId('create-error');
+    const name = cleanText(byId('jersey-name').value);
+    const number = cleanText(byId('jersey-number').value).replace(/\D/g, '').slice(0, 2);
+    const password = byId('create-password').value;
+
+    if (!name) return showError(errorEl, '출제자 이름을 적어 주세요.');
+    const prepared = [];
+    for (let i = 0; i < 10; i += 1) {
+      const item = draftQuestions[i];
+      const q = cleanText(item.q);
+      const opts = item.options.map((o) => cleanText(o)).filter(Boolean);
+      const chosenRaw = cleanText(item.options[item.a]);
+      const a = opts.indexOf(chosenRaw);
+      if (!q || opts.length < 2 || a === -1) {
+        activeQIndex = i;
+        renderQuizEditor();
+        return showError(errorEl, `${i + 1}번 문제의 질문, 보기(2개 이상), 정답을 완성해 주세요.`);
+      }
+      prepared.push({ q, options: opts, a });
+    }
+    if (!isFourCharacterPassword(password)) {
+      return showError(errorEl, '관리 비밀번호를 4글자로 입력해 주세요.');
+    }
+
+    const btn = byId('create-submit');
+    setBusy(btn, true);
+    showError(errorEl, '');
+    try {
+      const created = await api('POST', { operation: 'create', name, number, questions: prepared, password });
+      location.search = '?j=' + encodeURIComponent(created.jersey);
+    } catch (err) {
+      showError(errorEl, err.message);
+      setBusy(btn, false);
+    }
+  });
+} else {
   byId('top').hidden = false;
-  byId('main').classList.add('is-board');
   byId('start').hidden = true;
   byId('board').hidden = false;
+
+  previous.addEventListener('click', () => { if (board?.page > 1) load(board.page - 1); });
+  next.addEventListener('click', () => { if (board && board.page < board.pages) load(board.page + 1); });
+  saveImage.addEventListener('click', downloadJacketImage);
+  byId('save-recap').addEventListener('click', downloadRecapImage);
+  share.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      showToast('시험지 링크를 복사했어요');
+    } catch {
+      showToast('주소창의 링크를 복사해 주세요');
+    }
+  });
+
+  write.addEventListener('click', () => {
+    selectedSlot = null;
+    openTakeSetup();
+  });
+
+  byId('start-quiz-btn').addEventListener('click', () => {
+    const nick = cleanText(byId('taker-nickname').value);
+    if (!nick) return showError(setupError, '이름(닉네임)을 입력해 주세요.');
+    if (!pickerChoice) return showError(setupError, '사인을 골라 주세요.');
+    takerNickname = nick;
+    pending = crypto.randomUUID();
+    startRunner();
+  });
+
+  byId('runner-prev').addEventListener('click', () => {
+    if (runnerIndex > 0) {
+      runnerIndex -= 1;
+      renderRunnerStep();
+    }
+  });
+  byId('runner-next').addEventListener('click', () => {
+    if (takerAnswers[runnerIndex] === null) {
+      return showError(formError, '보기를 하나 골라 주세요.');
+    }
+    if (runnerIndex < 9) {
+      runnerIndex += 1;
+      renderRunnerStep();
+    }
+  });
+
+  runner.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (sending) return;
+    if (takerAnswers.some((a) => a === null)) {
+      return showError(formError, '10문제를 모두 선택해 주세요.');
+    }
+    sending = true;
+    setBusy(submit, true);
+    showError(formError, '');
+    try {
+      const res = await api('POST', {
+        operation: 'write',
+        nickname: takerNickname,
+        signature: pickerChoice,
+        answers: takerAnswers,
+        note: cleanText(byId('taker-note').value),
+        slot: selectedSlot,
+        key: pending
+      });
+      pending = null;
+      showResultPanel(res);
+      load(board?.page);
+    } catch (err) {
+      showError(formError, err.message);
+    } finally {
+      sending = false;
+      setBusy(submit, false);
+    }
+  });
+
+  byId('result-done').addEventListener('click', closeDialog);
+
+  read.addEventListener('click', () => {
+    if (board?.owner) return openInbox();
+    showPanel(unlockForm, '출제자 답안지');
+    byId('owner-password').focus();
+  });
+
+  unlockForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const errorEl = byId('unlock-error');
+    const btn = unlockForm.querySelector('button[type="submit"]');
+    setBusy(btn, true);
+    showError(errorEl, '');
+    try {
+      const data = await api('POST', { operation: 'unlock', password: byId('owner-password').value });
+      ownerToken = data.token;
+      byId('owner-password').value = '';
+      await load(board?.page);
+      openInbox();
+    } catch (err) {
+      showError(errorEl, err.message);
+    } finally {
+      setBusy(btn, false);
+    }
+  });
+
+  byId('prev-letter').addEventListener('click', () => {
+    if (currentReviewIndex > 0) {
+      currentReviewIndex -= 1;
+      openReview();
+    }
+  });
+  byId('next-letter').addEventListener('click', () => {
+    if (currentReviewIndex < currentEntries.length - 1) {
+      currentReviewIndex += 1;
+      openReview();
+    }
+  });
+
+  byId('close').addEventListener('click', closeDialog);
+  back.addEventListener('click', () => backAction?.());
+  dialog.addEventListener('close', () => returnFocus?.focus());
+
   load();
 }
