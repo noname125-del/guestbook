@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="noindex">
+  <title>Dplus KIA 사인 재킷</title>
+  <link rel="stylesheet" href="/style.css?v=3">
+  <script src="/app.js?v=3" type="module"></script>
+</head>
+<body>
+  <header class="top" id="top">
+    <a href="/" class="brand" id="brand-link">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span>Dplus KIA 사인 재킷</span>
+    </a>
+    <div class="top-actions">
+      <button type="button" class="chip-btn" id="save-image" hidden>이미지 저장</button>
+      <button type="button" class="chip-btn primary-chip" id="share" hidden>링크 복사</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <h1 class="visually-hidden">Dplus KIA 사인 재킷</h1>
+
+    <!-- 재킷 등판 메인 스테이지 -->
+    <section class="stage" aria-label="재킷 등판">
+      <div class="board-meta" id="board-meta" hidden>
+        <div class="board-title-wrap">
+          <span class="board-owner-label" id="board-title-text"></span>
+          <span class="board-count-pill" id="board-count"></span>
+        </div>
+        <nav class="pager" id="pager" aria-label="재킷 페이지" hidden>
+          <button type="button" id="previous" aria-label="이전 재킷" disabled>‹</button>
+          <span id="board-number"></span>
+          <button type="button" id="next" aria-label="다음 재킷" disabled>›</button>
+        </nav>
+      </div>
+
+      <div class="question-strip" id="question-strip" hidden>
+        <div class="question-strip-head">골라서 답할 수 있는 질문</div>
+        <div class="question-chips" id="board-questions"></div>
+      </div>
+
+      <figure class="jacket" id="jacket-figure">
+        <img src="/assets/jacket-illustration.webp" width="1448" height="1086" alt="Dplus KIA 어센틱 재킷" fetchpriority="high">
+        <span id="name-patch" aria-hidden="true">DPLUS KIA</span>
+        <div id="slots" aria-label="등판 사인 자리"></div>
+      </figure>
+
+      <!-- 로스터 수집 현황 바 (보드 화면) -->
+      <div class="roster-bar" id="roster-bar" aria-label="모은 선수 사인" hidden></div>
+    </section>
+
+    <!-- 랜딩 (초기 화면) -->
+    <section id="start" class="landing-panel">
+      <p class="landing-lead">친구와 팬들의 익명 편지를<br><strong>Dplus KIA 재킷 사인</strong>으로 모아보세요.</p>
+      <button class="primary" type="button" id="create-open">내 재킷 만들기</button>
+      <div class="landing-steps" aria-label="이용 방법">
+        <span>1. 등판 이름 정하기</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span>2. 링크 공유하기</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span>3. 사인 모으기</span>
+      </div>
+    </section>
+
+    <!-- 보드 하단 액션 -->
+    <section id="board" class="board-actions" aria-label="재킷 메뉴" hidden>
+      <p id="load-status" role="status"></p>
+      <div class="action-row">
+        <button class="primary" type="button" id="write" disabled>사인 남기기</button>
+        <button class="secondary" type="button" id="unlock" disabled>편지 열기</button>
+      </div>
+      <p class="helper-hint" id="helper-hint" hidden>빈 자리를 눌러 원하는 위치에 사인을 남길 수 있어요.</p>
+    </section>
+  </main>
+
+  <!-- 토스트 -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- 새 재킷 만들기 시트 -->
+  <dialog id="create-dialog" aria-labelledby="create-title">
+    <header class="sheet-header">
+      <h2 id="create-title" tabindex="-1">내 재킷 만들기</h2>
+      <button type="button" class="text-action" id="create-close">닫기</button>
+    </header>
+    <form id="create-form">
+      <label for="jersey-name">등판 이름</label>
+      <input id="jersey-name" required maxlength="24" placeholder="예: 2026 쇼메이커, 닉네임">
+      <p class="field-hint">재킷 등판 상단에 마킹되는 이름이에요.</p>
+      <label for="jersey-prompt-input">친구에게 받을 질문 <span class="opt-label">(최대 5개 · 선택)</span></label>
+      <div class="prompt-add-row">
+        <input id="jersey-prompt-input" maxlength="60" placeholder="질문을 직접 입력하고 추가하세요">
+        <button type="button" class="chip-btn" id="add-prompt-btn">추가</button>
+      </div>
+      <div class="selected-prompts" id="selected-prompts" hidden></div>
+      <div class="prompt-presets" id="prompt-presets">
+        <button type="button" class="preset-chip">내 첫인상 vs 현인상</button>
+        <button type="button" class="preset-chip">올 한 해 나에게 고마웠던 순간</button>
+        <button type="button" class="preset-chip">내년에 같이 직관·덕질하며 하고 싶은 것</button>
+        <button type="button" class="preset-chip">나와 잘 어울릴 것 같은 선수와 이유</button>
+        <button type="button" class="preset-chip">새 시즌을 앞둔 나에게 한마디</button>
+      </div>
+      <label for="create-password">비밀번호 (편지 열람용)</label>
+      <input id="create-password" type="password" autocomplete="new-password" maxlength="72" required placeholder="4글자 입력">
+      <p class="error" id="create-error" role="alert" hidden></p>
+      <button type="submit" id="create-submit" class="primary">재킷 만들기</button>
+    </form>
+  </dialog>
+
+  <!-- 사인 남기기 / 편지 열기 시트 -->
+  <dialog id="message-dialog" aria-labelledby="dialog-title">
+    <header class="sheet-header">
+      <button type="button" class="text-action" id="sheet-back" hidden>이전</button>
+      <h2 id="dialog-title" tabindex="-1"></h2>
+      <button type="button" class="text-action" id="close">닫기</button>
+    </header>
+
+    <!-- 1. 선수 사인 고르기 -->
+    <section id="signature-options" aria-label="선수 사인 선택" hidden></section>
+
+    <!-- 2. 편지 쓰기 -->
+    <form id="message-form" hidden>
+      <div id="selected-signature" class="selected-signature"></div>
+      <div id="composer-question-wrap" class="composer-question-wrap" hidden>
+        <span class="composer-q-label">답변할 질문 고르기</span>
+        <div class="composer-q-list" id="composer-q-list"></div>
+      </div>
+      <label for="message">익명 편지</label>
+      <textarea id="message" rows="5" maxlength="100" required placeholder="올 한 해 수고했어! 내년에도 함께 응원하자."></textarea>
+      <div class="form-details">
+        <span>재킷 주인만 비밀번호로 읽을 수 있어요.</span>
+        <output id="length" for="message">0 / 100</output>
+      </div>
+      <p id="form-error" class="error" role="alert" hidden></p>
+      <button type="submit" id="submit" class="primary">사인하고 편지 남기기</button>
+    </form>
+
+    <!-- 3. 비밀번호 입력 -->
+    <form id="unlock-form" hidden>
+      <label for="owner-password">비밀번호</label>
+      <input id="owner-password" type="password" autocomplete="current-password" required maxlength="72" placeholder="4글자 입력">
+      <p id="unlock-error" class="error" role="alert" hidden></p>
+      <button type="submit" class="primary">편지 열기</button>
+    </form>
+
+    <!-- 4. 받은 편지함 (요약 타일 + 결산 저장 + 선수 필터 + 목록) -->
+    <section id="inbox" hidden>
+      <div class="stats-grid" id="inbox-stats"></div>
+      <button type="button" class="recap-btn" id="save-recap">내 재킷 결산 카드 이미지 저장</button>
+      <div class="filter-pills" id="inbox-filters" role="tablist" aria-label="선수별 편지 필터"></div>
+      <div class="inbox-list" id="inbox-list"></div>
+    </section>
+
+    <!-- 5. 편지 상세 카드 뷰어 -->
+    <section id="read-view" class="read-view" hidden>
+      <div class="letter-card">
+        <div class="letter-card-head" id="letter-head"></div>
+        <p id="read-message" class="read-message"></p>
+      </div>
+      <div class="letter-nav">
+        <button type="button" class="secondary" id="letter-prev">◀ 이전</button>
+        <span id="letter-pos" class="letter-pos"></span>
+        <button type="button" class="secondary" id="letter-next">다음 ▶</button>
+      </div>
+    </section>
+  </dialog>
+</body>
+</html>
