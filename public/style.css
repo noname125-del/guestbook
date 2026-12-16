@@ -314,16 +314,16 @@ main {
 
 #number-patch {
   position: absolute;
-  top: 23.5%;
-  right: 26%;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(180, 227, 208, 0.18);
-  border: 1px solid rgba(180, 227, 208, 0.35);
+  top: 34.5%;
+  left: 24%;
+  width: 52%;
+  text-align: center;
   color: var(--mint);
-  font-size: clamp(10px, 2.5vw, 14px);
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: clamp(26px, 7.8vw, 48px);
+  line-height: 1;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
 
@@ -359,12 +359,12 @@ main {
 
 #name-patch {
   position: absolute;
-  top: 31%;
+  top: 28%;
   left: 24%;
   width: 52%;
   text-align: center;
   color: var(--mint);
-  font-size: clamp(14px, 4.4vw, 30px);
+  font-size: clamp(14px, 4.4vw, 28px);
   line-height: 1;
   font-weight: 750;
   letter-spacing: -0.01em;
@@ -376,7 +376,7 @@ main {
 
 #slots {
   position: absolute;
-  inset: 43% 28.5% 19%;
+  inset: 46% 27% 17%;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(4, minmax(0, 1fr));
@@ -693,6 +693,28 @@ img.autograph { object-fit: contain; }
   margin-top: 16px;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.landing-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.landing-panel .cta-pill {
+  width: 100%;
+}
+
+.quiz-head-actions,
+.quiz-card-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.danger-link {
+  color: #b43333;
 }
 
 /* 보드 하단 액션 */
@@ -1518,4 +1540,39 @@ button[aria-busy="true"]::after {
   font-size: 13px;
   font-weight: 700;
   color: var(--muted);
+}
+
+/* 미니 손그림 캔버스 */
+.draw-wrap {
+  margin-bottom: 12px;
+}
+.draw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.draw-label {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+#draw-pad {
+  display: block;
+  width: 100%;
+  height: 150px;
+  border-radius: 14px;
+  background: var(--surface2);
+  border: 1.5px dashed rgba(31, 81, 59, 0.25);
+  touch-action: none;
+  cursor: crosshair;
+}
+.letter-drawing {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
 }
