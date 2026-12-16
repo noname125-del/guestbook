@@ -19,15 +19,19 @@ function canRead(jersey, token) {
 }
 
 async function database(operation, body) {
-  const { SUPABASE_URL, SUPABASE_SECRET_KEY } = process.env;
-  if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) throw new Error('Supabase configuration is missing');
-  const result = await fetch(new URL('/rest/v1/rpc/' + operation, SUPABASE_URL), {
+  const url = process.env.SUPABASE_URL?.trim();
+  const secret = process.env.SUPABASE_SECRET_KEY?.trim();
+  if (!url || !secret) throw new Error('Supabase configuration is missing');
+  const result = await fetch(new URL('/rest/v1/rpc/' + operation, url), {
     method: 'POST',
-    headers: { apikey: SUPABASE_SECRET_KEY, 'Content-Type': 'application/json' },
+    headers: { apikey: secret, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(8000)
   });
-  if (!result.ok) throw new Error('Supabase HTTP ' + result.status);
+  if (!result.ok) {
+    const detail = await result.text().catch(() => '');
+    throw new Error(`Supabase HTTP ${result.status}: ${detail.slice(0, 120)}`);
+  }
   return result.json();
 }
 

@@ -120,7 +120,7 @@ function renderRosterBar(entries) {
 
 function renderBoard(value) {
   board = value;
-  document.title = board.name + ' · Dplus KIA 사인 재킷';
+  document.title = board.name + ' · 2026 롤링페이퍼';
   document.querySelector('h1').textContent = board.name;
 
   const patch = byId('name-patch');
@@ -128,9 +128,9 @@ function renderBoard(value) {
   patch.classList.toggle('long', Array.from(board.name).length > 10);
 
   const visibleEntries = board.entries.filter((entry) => !entry.hidden);
-  byId('board-meta').hidden = false;
+  byId('top').hidden = false;
   byId('board-title-text').textContent = board.name;
-  byId('board-count').textContent = `사인 ${visibleEntries.length} / 12`;
+  byId('board-count').textContent = `${visibleEntries.length}/12`;
 
   const prompts = parsePrompts(board.prompt);
   const qStrip = byId('question-strip');
@@ -163,7 +163,6 @@ function renderBoard(value) {
   read.textContent = board.owner ? '받은 편지 보기' : '편지 열기';
   share.hidden = false;
   saveImage.hidden = false;
-  byId('helper-hint').hidden = visibleEntries.length >= 12;
 
   renderRosterBar(visibleEntries);
 
@@ -355,23 +354,13 @@ function showInbox() {
 
   const statsEl = byId('inbox-stats');
   statsEl.replaceChildren();
-  const stats = [
-    { label: '받은 편지', value: `${allEntries.length}개` },
-    { label: '모은 사인', value: `${collectedCount} / ${Object.keys(players).length}` },
-    { label: '재킷 페이지', value: `${board.page} / ${board.pages}` }
-  ];
-  for (const stat of stats) {
-    const tile = document.createElement('div');
-    tile.className = 'stat-tile';
-    const lbl = document.createElement('span');
-    lbl.className = 'stat-label';
-    lbl.textContent = stat.label;
-    const val = document.createElement('span');
-    val.className = 'stat-value';
-    val.textContent = stat.value;
-    tile.append(lbl, val);
-    statsEl.append(tile);
-  }
+  const countPill = document.createElement('span');
+  countPill.className = 'pill-num';
+  countPill.textContent = `편지 ${allEntries.length}통`;
+  const signPill = document.createElement('span');
+  signPill.className = 'pill-num';
+  signPill.textContent = `사인 ${collectedCount}/${Object.keys(players).length}`;
+  statsEl.append(countPill, signPill);
 
   const filtersEl = byId('inbox-filters');
   filtersEl.replaceChildren();
@@ -644,7 +633,7 @@ saveImage.addEventListener('click', async () => {
     // 하단 워터마크
     ctx.fillStyle = '#646e68';
     ctx.font = '600 22px "Pretendard Variable", Pretendard, sans-serif';
-    ctx.fillText(`Dplus KIA 사인 재킷 · ${board.name}`, canvas.width / 2, canvas.height - 46);
+    ctx.fillText(`2026 · ${board.name}`, canvas.width / 2, canvas.height - 46);
 
     const link = document.createElement('a');
     link.download = `${board.name}-jacket.png`;
@@ -681,7 +670,7 @@ saveRecapBtn.addEventListener('click', async () => {
     ctx.fillStyle = '#1f513b';
     ctx.font = '700 26px "Pretendard Variable", Pretendard, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('2026 Dplus KIA 사인 재킷 결산', 540, 86);
+    ctx.fillText('2026 연말 결산', 540, 86);
 
     ctx.fillStyle = '#141816';
     ctx.font = '800 50px "Pretendard Variable", Pretendard, sans-serif';
@@ -785,7 +774,7 @@ saveRecapBtn.addEventListener('click', async () => {
 
     ctx.fillStyle = '#646e68';
     ctx.font = '600 22px "Pretendard Variable", Pretendard, sans-serif';
-    ctx.fillText('Dplus KIA 사인 재킷', 540, 1290);
+    ctx.fillText('2026 롤링페이퍼', 540, 1290);
 
     const link = document.createElement('a');
     link.download = `${board.name}-2026-recap.png`;
@@ -893,6 +882,7 @@ byId('create-form').addEventListener('submit', async (event) => {
 });
 
 if (jersey) {
+  byId('top').hidden = false;
   byId('main').classList.add('is-board');
   byId('start').hidden = true;
   byId('board').hidden = false;

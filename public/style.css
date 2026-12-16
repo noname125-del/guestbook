@@ -116,7 +116,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .text-action:hover { background: var(--surface2); }
 
-/* 슬림 단일 헤더 (50px) */
+/* 슬림 보드 상단 바 (보드 화면에서만 표시) */
 .top {
   position: sticky;
   top: 0;
@@ -134,30 +134,32 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   border-bottom: 1px solid var(--line);
 }
 
-.brand {
-  display: inline-flex;
+.top-owner {
+  display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--text);
-  text-decoration: none;
-  font-size: 14.5px;
-  font-weight: 750;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
+  min-width: 0;
 }
 
-.brand-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+.home-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text);
+  flex: none;
+  transition: background 0.15s ease;
 }
+.home-icon-btn:hover { background: var(--surface3); }
 
 .top-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: none;
 }
 
 .chip-btn {
@@ -191,8 +193,8 @@ main {
   gap: 10px;
 }
 
-/* 보드 상단 메타 + 페이지네이션 */
-.board-meta {
+/* 스테이지 상단 2026 연말 배지 + 페이지네이션 */
+.stage-top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -200,15 +202,21 @@ main {
   padding: 2px 2px 0;
 }
 
-.board-title-wrap {
-  display: flex;
+.season-pill {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
 }
 
 .board-owner-label {
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 750;
   letter-spacing: -0.02em;
   overflow: hidden;
@@ -252,16 +260,39 @@ main {
   white-space: nowrap;
 }
 
-/* 재킷 일러스트 + 사인 슬롯 */
+/* 재킷 일러스트 + 사인 슬롯 + 연말 반짝임 */
 .jacket {
   position: relative;
   isolation: isolate;
   aspect-ratio: 1448 / 1086;
   margin: 0;
-  border-radius: var(--radius-lg);
-  background: var(--surface2);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 18% 18%, rgba(180, 227, 208, 0.22), transparent 42%),
+    radial-gradient(circle at 84% 82%, rgba(180, 227, 208, 0.18), transparent 44%),
+    var(--surface2);
   border: 1px solid var(--line);
   overflow: hidden;
+}
+
+.ornament {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  color: var(--accent);
+  opacity: 0.36;
+  font-size: 15px;
+  line-height: 1;
+  animation: twinkle 3.6s ease-in-out infinite;
+}
+.orn-1 { top: 9%; left: 7%; font-size: 14px; animation-delay: 0s; }
+.orn-2 { top: 12%; right: 8%; font-size: 15px; opacity: 0.28; animation-delay: 0.9s; }
+.orn-3 { bottom: 11%; left: 8%; font-size: 13px; opacity: 0.3; animation-delay: 1.7s; }
+.orn-4 { bottom: 10%; right: 7%; font-size: 16px; animation-delay: 2.4s; }
+
+@keyframes twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.26; }
+  50% { transform: scale(1.18) rotate(8deg); opacity: 0.55; }
 }
 
 .jacket > img {
@@ -525,46 +556,59 @@ img.autograph { object-fit: contain; }
   font-weight: 700;
 }
 
+.cta-pill {
+  border-radius: 999px !important;
+  min-height: 50px;
+  box-shadow: 0 6px 18px rgba(31, 81, 59, 0.16);
+}
+.cta-pill-sub {
+  border-radius: 999px !important;
+  min-height: 50px;
+}
+
+.inbox-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.inbox-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.inbox-summary .pill-num {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .recap-btn {
-  width: 100%;
-  min-height: 42px;
-  margin-bottom: 14px;
-  border-radius: var(--radius-md);
+  flex: none;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 700;
 }
 .recap-btn:hover { background: #dceee5; }
 
 /* 랜딩 영역 */
 .landing-panel {
-  margin-top: 20px;
-  text-align: center;
+  margin-top: 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
 }
-
-.landing-lead {
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.55;
-  color: var(--text);
-  letter-spacing: -0.02em;
-}
-.landing-lead strong { color: var(--accent); font-weight: 750; }
-
-.landing-steps {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.landing-steps .sep { opacity: 0.45; }
 
 /* 보드 하단 액션 */
 .board-actions {
@@ -735,13 +779,24 @@ input::placeholder, textarea::placeholder { color: #909994; }
 
 .form-details {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-end;
   color: var(--muted);
   font-size: 12.5px;
   margin: -6px 0 14px;
 }
 .form-details output { white-space: nowrap; font-weight: 600; }
+
+.letter-stamp {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 750;
+}
 
 /* 받은 편지함 (SnowUI 스타일 요약 타일 + 세그먼트 필터 + 카드 리스트) */
 .stats-grid {
@@ -864,17 +919,18 @@ input::placeholder, textarea::placeholder { color: #909994; }
 }
 
 .letter-card {
-  padding: 18px 18px 20px;
-  border-radius: var(--radius-md);
+  position: relative;
+  padding: 20px 18px 22px;
+  border-radius: 18px;
   background: var(--surface2);
-  border: 1px solid var(--line);
+  border: 1.5px dashed rgba(31, 81, 59, 0.22);
 }
 
 .letter-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 12px;
+  padding: 18px 0 12px;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
