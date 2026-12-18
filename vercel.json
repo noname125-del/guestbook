@@ -1,16 +1,91 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "buildCommand": "",
-  "outputDirectory": "public",
-  "headers": [
+  "builds": [
     {
-      "source": "/(.*)",
-      "headers": [
-        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "no-referrer" }
-      ]
+      "src": "messages.js",
+      "use": "@vercel/node"
+    },
+    {
+      "src": "index.html",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "app.js",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "style.css",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "players.js",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "i18n.js",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "delight-strokes.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "doran-strokes.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "jacket-illustration.webp",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "kanavi-strokes.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "pretendard-OFL.txt",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "pretendard-variable.woff2",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "showmaker-strokes.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "smash-strokes.png",
+      "use": "@vercel/static"
+    }
+  ],
+  "routes": [
+    {
+      "src": "^/.*$",
+      "headers": {
+        "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/$",
+      "dest": "/index.html"
+    },
+    {
+      "src": "^/api/messages/?$",
+      "dest": "/messages.js"
+    },
+    {
+      "src": "^/assets/(delight\\-strokes\\.png|doran\\-strokes\\.png|jacket\\-illustration\\.webp|kanavi\\-strokes\\.png|pretendard\\-OFL\\.txt|pretendard\\-variable\\.woff2|showmaker\\-strokes\\.png|smash\\-strokes\\.png)$",
+      "dest": "/$1"
+    },
+    {
+      "src": "^/messages\\.js$",
+      "status": 404
+    },
+    {
+      "handle": "filesystem"
     }
   ]
 }

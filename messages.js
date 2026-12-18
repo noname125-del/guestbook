@@ -1,5 +1,5 @@
-import { isFourCharacterPassword, players } from '../public/players.js';
-import { translate } from '../public/i18n.js';
+import { isFourCharacterPassword, players } from './players.js';
+import { translate } from './i18n.js';
 import { createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 

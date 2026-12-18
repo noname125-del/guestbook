@@ -1,5 +1,5 @@
 import { isFourCharacterPassword, players } from '/players.js';
-import { playerName as localizedPlayerName, translate } from '/i18n.js?v=9';
+import { playerName as localizedPlayerName, translate } from '/i18n.js?v=10';
 
 const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-';
 const DRAWING_HEADER = /^~((?:[0-9A-Za-z_-]{2})+(?:\.(?:[0-9A-Za-z_-]{2})+)*)\|/;
